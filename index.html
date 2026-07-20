@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>New Leaf</title>
+<meta name="description" content="New Leaf – Dein täglicher Begleiter für bessere Gewohnheiten. Privat, offline, kostenlos.">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="New Leaf">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<!-- Supabase-Client (UMD). URL muss identisch in sw.js (ASSETS) stehen, damit Sync auch offline geladen werden kann. -->
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --bg: #000000;
+    --surface: #101013;
+    --surface-2: #191920;
+    --surface-3: #26262E;
+    --border: rgba(255,255,255,0.08);
+    --border-strong: rgba(255,255,255,0.16);
+    --text: #F5F5F7;
+    --text-2: #A7A7B0;
+    --muted: #70707A;
+    --grid: #1D1D23;
+    --primary: #F5F5F7;
+    --primary-deep: #E4E4E9;
+    --on-primary: #0A0A0C;
+    --success: #34D399;
+    --amber: #FFB742;
+    --danger: #F87171;
+    --c-essen: #E8A23D;
+    --c-training: #34D399;
+    --c-zig: #F87171;
+    --c-joint: #A78BFA;
+    --c-wasser: #38BDF8;
+    --c-schlaf: #8193F5;
+    --radius: 20px;
+    --radius-s: 12px;
+    --tabbar-h: 62px;
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    color-scheme: dark;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    background:
+      radial-gradient(110% 46% at 50% -8%, rgba(255,168,64,0.075), transparent 62%),
+      var(--bg);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100dvh;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: none;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  input, textarea { user-select: text; -webkit-user-select: text; }
+  button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; touch-action: manipulation; }
+  button:active { opacity: 0.82; }
+  svg { display: block; }
+
+  /* ---------- Layout ---------- */
+  #app { max-width: 520px; margin: 0 auto; padding: calc(var(--sat) + 14px) 16px calc(var(--tabbar-h) + var(--sab) + 28px); }
+  header.app-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .app-title-wrap { min-width: 0; }
+  .app-title { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+  .app-title .logo-dot { width: 26px; height: 26px; border-radius: 8px; flex: none; }
+  .app-date { font-size: 13px; color: var(--text-2); margin-top: 1px; }
+  .streak-chip {
+    display: flex; align-items: center; gap: 6px; flex: none;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 999px; padding: 7px 13px 7px 10px;
+    font-size: 14px; font-weight: 700; color: var(--amber);
+    font-variant-numeric: tabular-nums;
+  }
+  .view { display: none; animation: fadein 0.22s ease-out; }
+  .view.active { display: block; }
+  @keyframes fadein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+  h2.section { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 22px 4px 10px; }
+
+  /* ---------- Cards ---------- */
+  .card {
+    background: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0) 42%), var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 16px; margin-bottom: 12px;
+  }
+
+  /* ---------- Hero (Tagesziele) ---------- */
+  .hero {
+    display: flex; align-items: center; gap: 16px;
+    background: linear-gradient(160deg, #1A1A20 0%, #101013 55%, #0C0C0F 100%);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius); padding: 18px 16px; margin-bottom: 14px;
+  }
+  .hero .greet { font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
+  .hero .quote { font-size: 13px; color: var(--text-2); margin-top: 3px; }
+  .hero .rf { font-size: 13px; font-weight: 700; color: var(--success); margin-top: 7px; display: flex; align-items: center; gap: 5px; }
+  .hero .ring-wrap { flex: none; position: relative; width: 78px; height: 78px; }
+  .hero .ring-wrap svg { width: 78px; height: 78px; transform: rotate(-90deg); }
+  .hero .ring-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; line-height: 1.15;
+  }
+  .hero .ring-center .rv { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hero .ring-center .rl { font-size: 8.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; }
+  .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .card-head .icon-bubble {
+    width: 36px; height: 36px; border-radius: 11px; flex: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .card-head .titles { flex: 1; min-width: 0; }
+  .card-head .t1 { font-size: 15px; font-weight: 700; }
+  .card-head .t2 { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .card-head .big-val { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .card-head .big-val small { font-size: 13px; font-weight: 600; color: var(--text-2); margin-left: 2px; }
+
+  /* ---------- Buttons ---------- */
+  .btn-row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; min-height: 46px; border-radius: 14px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-size: 15px; font-weight: 600; color: var(--text);
+    display: flex; align-items: center; justify-content: center; gap: 7px;
+    transition: background 0.15s ease, transform 0.12s ease;
+  }
+  .btn:active { transform: scale(0.97); background: var(--surface-3); }
+  .btn.primary { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+  .btn.ghost-danger { color: var(--danger); }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper .btn { flex: none; width: 52px; }
+  .stepper .count { flex: 1; text-align: center; font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .stepper .count small { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: 0; }
+
+  /* ---------- Progress ---------- */
+  .bar-track { height: 10px; border-radius: 999px; background: var(--surface-3); overflow: hidden; margin: 10px 0 6px; }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; min-width: 0; }
+  .bar-note { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px;
+  }
+  .status-pill.ok { background: rgba(52,211,153,0.13); color: var(--success); }
+  .status-pill.warn { background: rgba(255,183,66,0.13); color: var(--amber); }
+  .status-pill.over { background: rgba(248,113,113,0.14); color: var(--danger); }
+
+  /* ---------- Chips (Mahlzeiten, Trainings) ---------- */
+  .chip-list { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 999px; padding: 6px 8px 6px 11px;
+    font-size: 13px; font-weight: 600; color: var(--text-2);
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .chip button { display: flex; padding: 3px; margin: -3px -2px -3px 0; color: var(--muted); min-width: 24px; min-height: 24px; align-items: center; justify-content: center; }
+  .empty-note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+  /* ---------- Sterne ---------- */
+  .stars { display: flex; gap: 4px; }
+  .stars button { padding: 5px; min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; color: var(--surface-3); }
+  .stars button.on { color: var(--amber); }
+
+  /* ---------- Tab bar ---------- */
+  nav.tabbar {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: rgba(4,4,6,0.86);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    border-top: 1px solid var(--border);
+    padding-bottom: var(--sab);
+  }
+  nav.tabbar .inner { max-width: 520px; margin: 0 auto; display: flex; height: var(--tabbar-h); }
+  nav.tabbar button {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10.5px; font-weight: 600; color: var(--muted);
+  }
+  nav.tabbar button.active { color: var(--primary); }
+  nav.tabbar button:focus-visible, .btn:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 10px; }
+
+  /* ---------- Bottom sheet ---------- */
+  .sheet-backdrop {
+    position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.55);
+    opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 100;
+    background: var(--surface-2); border-radius: 24px 24px 0 0;
+    border-top: 1px solid var(--border-strong);
+    max-width: 520px; margin: 0 auto;
+    padding: 10px 18px calc(var(--sab) + 20px);
+    transform: translateY(105%); transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+    max-height: 86dvh; overflow-y: auto;
+  }
+  .sheet.open { transform: translateY(0); }
+  .sheet .grabber { width: 38px; height: 5px; border-radius: 99px; background: var(--surface-3); margin: 4px auto 14px; }
+  .sheet h3 { font-size: 18px; font-weight: 800; margin-bottom: 14px; letter-spacing: -0.01em; }
+  .sheet label.field-label { display: block; font-size: 12.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 2px 8px; }
+  .opt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .opt-grid .btn { min-height: 44px; font-size: 14px; }
+  .opt-grid .btn.sel { background: var(--primary); color: var(--on-primary); border-color: transparent; }
+  input.text-input {
+    width: 100%; min-height: 48px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 16px; padding: 0 14px;
+  }
+  input.text-input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+
+  /* ---------- Statistik ---------- */
+  .seg {
+    display: flex; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 4px; margin-bottom: 14px;
+  }
+  .seg button { flex: 1; min-height: 38px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--text-2); }
+  .seg button.active { background: var(--surface-3); color: var(--text); }
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+  .kpi .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .kpi .v small { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .kpi .l { font-size: 12px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+  .chart-meta { display: flex; gap: 14px; margin-bottom: 4px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .chart-meta b { color: var(--text); font-weight: 700; }
+
+  /* ---------- Verlauf ---------- */
+  .day-item { padding: 0; overflow: hidden; }
+  .day-item > button.day-head {
+    width: 100%; display: flex; align-items: center; gap: 12px;
+    padding: 14px 16px; text-align: left; min-height: 56px;
+  }
+  .day-item .d-date { flex: 1; min-width: 0; }
+  .day-item .d-date .t1 { font-size: 15px; font-weight: 700; }
+  .day-item .d-date .t2 { font-size: 12.5px; color: var(--muted); }
+  .day-dots { display: flex; gap: 4px; }
+  .day-dots span { width: 9px; height: 9px; border-radius: 50%; }
+  .day-detail { border-top: 1px solid var(--border); padding: 12px 16px 14px; display: none; }
+  .day-item.open .day-detail { display: block; }
+  .day-detail .row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font-size: 14px; color: var(--text-2); }
+  .day-detail .row b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chev { transition: transform 0.2s ease; color: var(--muted); }
+  .day-item.open .chev { transform: rotate(180deg); }
+
+  /* ---------- Mehr ---------- */
+  .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-row .s-label { font-size: 15px; font-weight: 600; }
+  .setting-row .s-sub { font-size: 12.5px; color: var(--muted); }
+  .num-step { display: flex; align-items: center; gap: 2px; }
+  .num-step button { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; }
+  .num-step .nv { min-width: 66px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 15px; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + var(--sab) + 18px);
+    transform: translateX(-50%) translateY(20px); z-index: 200;
+    background: var(--surface-3); border: 1px solid var(--border-strong);
+    color: var(--text); font-size: 14px; font-weight: 600;
+    padding: 11px 18px; border-radius: 999px; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    max-width: 88vw; text-align: center;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .hero-quote { font-size: 13.5px; color: var(--text-2); margin: 2px 4px 16px; }
+  .chart-wrap { margin-top: 6px; }
+  .chart-wrap svg { width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="app-header">
+    <div class="app-title-wrap">
+      <div class="app-title"><img class="logo-dot" src="icons/icon-192.png" alt=""> New Leaf</div>
+      <div class="app-date" id="header-date"></div>
+    </div>
+    <div class="streak-chip" id="streak-chip" title="Tage in Folge getrackt">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c.5 3.5-1.5 5.6-3.2 7.4C7.1 11.2 6 12.9 6 15a6 6 0 0 0 12 0c0-1.6-.6-3-1.5-4.3-.4 1-1 1.8-2 2.3.3-3.4-.9-8-2.5-11Z"/></svg>
+      <span id="streak-num">0</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="view active" id="view-heute" aria-label="Heute"></section>
+    <section class="view" id="view-statistik" aria-label="Statistik"></section>
+    <section class="view" id="view-verlauf" aria-label="Verlauf"></section>
+    <section class="view" id="view-mehr" aria-label="Mehr"></section>
+  </main>
+</div>
+
+<nav class="tabbar" aria-label="Hauptnavigation">
+  <div class="inner">
+    <button data-tab="heute" class="active" aria-label="Heute">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="4"/><path d="M12 3v2M4.9 6.6l1.4 1.4M2 13h2M20 13h2M17.7 8l1.4-1.4"/><path d="M4 20h16"/></svg>
+      Heute
+    </button>
+    <button data-tab="statistik" aria-label="Statistik">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 13v4M12 9v8M17 5v12"/></svg>
+      Statistik
+    </button>
+    <button data-tab="verlauf" aria-label="Verlauf">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      Verlauf
+    </button>
+    <button data-tab="mehr" aria-label="Mehr">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1h.2a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      Mehr
+    </button>
+  </div>
+</nav>
+
+<div class="sheet-backdrop" id="sheet-backdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* ============================================================
+   New Leaf – Daily Habit Tracker (PWA)
+   Alle Daten bleiben lokal auf dem Gerät (localStorage).
+   ============================================================ */
+
+/* ---------- Cloud-Sync-Konfiguration (Supabase) ----------
+   Nach dem Anlegen des Supabase-Projekts (siehe README) hier
+   Projekt-URL und anon key eintragen. Solange Platzhalter drin
+   stehen, läuft die App rein lokal wie bisher. */
+const SUPABASE_URL = 'https://yqukagdpgxvurqcaacpe.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_u0NobkfkgzRHAlChkYUDIA_azK-o2pK';
+const SYNC_CONFIGURED = !SUPABASE_URL.includes('DEIN-') && !SUPABASE_ANON_KEY.includes('DEIN-');
+
+/* ---------- Speicher (mit In-Memory-Fallback) ---------- */
+const STORAGE_KEY = 'newleaf-data';
+let memoryStore = null;
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) { /* localStorage nicht verfügbar */ }
+  return memoryStore || null;
+}
+function saveData() {
+  DATA.meta.updated = new Date().toISOString();
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(DATA)); }
+  catch (e) { memoryStore = DATA; }
+}
+
+const DEFAULTS = {
+  meta: { app: 'New Leaf', version: 1, created: new Date().toISOString(), updated: null },
+  goals: { zigLimit: 10, jointLimit: 2, wasserZiel: 2000, trainingZiel: 150, schlafZiel: 8 },
+  days: {},
+  sync: { dirtyDays: [], goalsDirty: false, deletedDays: {}, lastSync: null }
+};
+let DATA = loadData() || JSON.parse(JSON.stringify(DEFAULTS));
+if (!DATA.goals) DATA.goals = JSON.parse(JSON.stringify(DEFAULTS.goals));
+if (!DATA.days) DATA.days = {};
+if (!DATA.meta) DATA.meta = JSON.parse(JSON.stringify(DEFAULTS.meta));
+if (!DATA.sync) DATA.sync = JSON.parse(JSON.stringify(DEFAULTS.sync));
+
+/* ---------- Dirty-Tracking für den Cloud-Sync ----------
+   Jede Mutation läuft über touchDay()/touchGoals(): setzt den
+   Zeitstempel _u (Last-Write-Wins-Merge) und merkt die Änderung
+   in der Push-Queue vor, die im localStorage mitlebt. */
+function touchDay(key) {
+  const d = getDay(key, true);
+  d._u = new Date().toISOString();
+  if (!DATA.sync.dirtyDays.includes(key)) DATA.sync.dirtyDays.push(key);
+  delete DATA.sync.deletedDays[key];
+  saveData();
+  scheduleSync();
+}
+function touchGoals() {
+  DATA.goals._u = new Date().toISOString();
+  DATA.sync.goalsDirty = true;
+  saveData();
+  scheduleSync();
+}
+function markDayDeleted(key) {
+  delete DATA.days[key];
+  DATA.sync.dirtyDays = DATA.sync.dirtyDays.filter((k) => k !== key);
+  DATA.sync.deletedDays[key] = new Date().toISOString();
+  saveData();
+  scheduleSync();
+}
+
+/* ---------- Datum-Helfer ---------- */
+function dateKey(d) {
+  const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), t = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + t;
+}
+function todayKey() { return dateKey(new Date()); }
+function keyToDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
+function fmtLong(d) { return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); }
+function fmtShort(d) { return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }); }
+function emptyDay() { return { zig: 0, joint: 0, wasser: 0, training: [], mahlzeiten: [], schlaf: null }; }
+function getDay(key, create) {
+  if (!DATA.days[key] && create) DATA.days[key] = emptyDay();
+  return DATA.days[key] || emptyDay();
+}
+function dayHasEntries(d) {
+  if (!d) return false;
+  return d.zig > 0 || d.joint > 0 || d.wasser > 0 ||
+         (d.training && d.training.length > 0) ||
+         (d.mahlzeiten && d.mahlzeiten.length > 0) ||
+         (d.schlaf && d.schlaf.std > 0) || d._touched === true;
+}
+
+/* ---------- Streaks ---------- */
+function loggingStreak() {
+  let n = 0; const d = new Date();
+  if (!dayHasEntries(DATA.days[dateKey(d)])) d.setDate(d.getDate() - 1); // heute noch nichts? gestern zählt weiter
+  while (dayHasEntries(DATA.days[dateKey(d)])) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function rauchfreiStreak() {
+  let n = 0; const d = new Date();
+  const today = DATA.days[dateKey(d)];
+  if (today && (today.zig > 0 || today.joint > 0)) return 0;
+  if (!dayHasEntries(today)) d.setDate(d.getDate() - 1);
+  while (true) {
+    const day = DATA.days[dateKey(d)];
+    if (!dayHasEntries(day)) break;
+    if (day.zig > 0 || day.joint > 0) break;
+    n++; d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+/* ---------- Kleine Helfer ---------- */
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+let toastTimer = null;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function hexA(hex, a) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+}
+
+/* ---------- Icons (inline SVG, Lucide-Stil) ---------- */
+const ICONS = {
+  essen: '<path d="M4 3v7a2 2 0 0 0 2 2h0V3M8 3v18M8 12h0M15 3c-1.7 1.5-2.5 3.8-2.5 6 0 2 .8 3 2.5 3v9M15 12h3c0-5-1-9-3-9Z"/>',
+  training: '<path d="M6.5 6.5 17.5 17.5M4 9V4M2 6.5h4M20 15v5M18 17.5h4M7.5 3.5 3.5 7.5l3 3 4-4zM16.5 12.5l-4 4 3 3 4-4z"/>',
+  zig: '<path d="M2 16h16v4H2zM20 16h2v4h-2M6 16v4M18 8c0-2-2-2-2-4M21 9c0-3-3-3-3-6"/>',
+  joint: '<path d="M12 3c1.8 1.8 2.6 4 2.4 6.3M12 3c-1.8 1.8-2.6 4-2.4 6.3M12 3v18M12 13c2.8 0 5.2-1 7-3-1-2.8-3.5-4.5-7-4.5S6 7.2 5 10c1.8 2 4.2 3 7 3ZM8 17.5c1.2.7 2.6 1 4 1s2.8-.3 4-1"/>',
+  wasser: '<path d="M12 2.7 6.6 9.8a6.7 6.7 0 1 0 10.8 0zM9.5 14a3 3 0 0 0 2 2.5"/>',
+  schlaf: '<path d="M20.9 13.3A9 9 0 0 1 10.7 3.1 9 9 0 1 0 20.9 13.3Z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  check: '<path d="M4 12.5 9.5 18 20 6.5"/>',
+  chevDown: '<path d="m6 9 6 6 6-9"/>',
+  trash: '<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M4 19h16"/>',
+  upload: '<path d="M12 15V3M7 8l5-5 5 5M4 19h16"/>',
+  star: '<path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
+  flame: '<path d="M12 2c.5 3.5-1.5 5.6-3.2 7.4C7.1 11.2 6 12.9 6 15a6 6 0 0 0 12 0c0-1.6-.6-3-1.5-4.3-.4 1-1 1.8-2 2.3.3-3.4-.9-8-2.5-11Z"/>'
+};
+function icon(name, size, extra) {
+  return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + (extra || '') + '>' + ICONS[name] + '</svg>';
+}
+function iconFill(name, size) {
+  return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + ICONS[name] + '</svg>';
+}
+
+const MODULE_COLORS = { essen: '#E8A23D', training: '#34D399', zig: '#F87171', joint: '#A78BFA', wasser: '#38BDF8', schlaf: '#8193F5' };
+const QUOTES = [
+  'Kleine Schritte. Jeden Tag.',
+  'Heute zählt – nicht gestern.',
+  'Fortschritt schlägt Perfektion.',
+  'Du baust gerade ein besseres Ich.',
+  'Jeden Tag ein neues Blatt.',
+  'Dranbleiben ist die halbe Miete.',
+  'Dein zukünftiges Ich sagt Danke.'
+];
+</script>
+<script id="app-logic">
+/* ============================================================
+   Rendering
+   ============================================================ */
+let activeTab = 'heute';
+let statPeriod = 7;
+
+function renderAll() {
+  $('#header-date').textContent = fmtLong(new Date());
+  $('#streak-num').textContent = loggingStreak();
+  if (activeTab === 'heute') renderHeute();
+  if (activeTab === 'statistik') renderStatistik();
+  if (activeTab === 'verlauf') renderVerlauf();
+  if (activeTab === 'mehr') renderMehr();
+}
+
+function bubble(mod) {
+  const c = MODULE_COLORS[mod];
+  return '<div class="icon-bubble" style="background:linear-gradient(135deg,' + hexA(c, 0.24) + ',' + hexA(c, 0.07) + ');box-shadow:inset 0 0 0 1px ' + hexA(c, 0.18) + ';color:' + c + '">' + icon(mod, 20) + '</div>';
+}
+
+function heroCard(day, g) {
+  const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
+  const meals = day.mahlzeiten || [];
+  const score = meals.length ? meals.reduce((s, m) => s + (m.typ === 'gesund' ? 1 : m.typ === 'okay' ? 0.5 : 0), 0) / meals.length : 0;
+  const checks = [
+    day.zig <= g.zigLimit && day.joint <= g.jointLimit,
+    day.wasser >= g.wasserZiel,
+    trainMin > 0 || weekTrainingMin() >= g.trainingZiel,
+    meals.length > 0 && score >= 0.5,
+    !!(day.schlaf && day.schlaf.std >= g.schlafZiel - 0.5)
+  ];
+  const done = checks.filter(Boolean).length;
+  const pct = done / checks.length;
+  const h = new Date().getHours();
+  const greet = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend';
+  const quote = QUOTES[new Date().getDate() % QUOTES.length];
+  const rf = rauchfreiStreak();
+  const R = 32, C = 2 * Math.PI * R;
+  return '<div class="hero">' +
+    '<div style="flex:1;min-width:0"><div class="greet">' + greet + '</div>' +
+    '<div class="quote">' + quote + '</div>' +
+    (rf > 0 ? '<div class="rf">' + iconFill('check', 13) + ' Rauchfrei seit ' + rf + ' Tag' + (rf === 1 ? '' : 'en') + '</div>' : '') +
+    '</div>' +
+    '<div class="ring-wrap" role="img" aria-label="' + done + ' von 5 Tageszielen erreicht">' +
+      '<svg viewBox="0 0 78 78">' +
+        '<defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#FFC94D"/><stop offset="100%" stop-color="#FF7A4D"/>' +
+        '</linearGradient></defs>' +
+        '<circle cx="39" cy="39" r="' + R + '" fill="none" stroke="var(--surface-3)" stroke-width="7"/>' +
+        (done > 0 ? '<circle cx="39" cy="39" r="' + R + '" fill="none" stroke="url(#ringGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (C * pct).toFixed(1) + ' ' + C.toFixed(1) + '"/>' : '') +
+      '</svg>' +
+      '<div class="ring-center"><span class="rv">' + done + '/5</span><span class="rl">Ziele</span></div>' +
+    '</div></div>';
+}
+
+/* ---------------- HEUTE ---------------- */
+const MEAL_TYPES = { gesund: { label: 'Gesund', color: '#34D399' }, okay: { label: 'Okay', color: '#E8A23D' }, ungesund: { label: 'Ungesund', color: '#F26D6D' } };
+const TRAINING_ARTEN = ['Kraft', 'Cardio', 'Sport', 'Yoga', 'Spaziergang', 'Sonstiges'];
+
+function renderHeute() {
+  const key = todayKey();
+  const day = getDay(key, false);
+  const g = DATA.goals;
+
+  const zigStatus = day.zig === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' rauchfrei</span>'
+    : day.zig <= g.zigLimit ? '<span class="status-pill warn">Limit: ' + g.zigLimit + '</span>'
+    : '<span class="status-pill over">' + (day.zig - g.zigLimit) + ' über Limit</span>';
+  const jointStatus = day.joint === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' clean</span>'
+    : day.joint <= g.jointLimit ? '<span class="status-pill warn">Limit: ' + g.jointLimit + '</span>'
+    : '<span class="status-pill over">' + (day.joint - g.jointLimit) + ' über Limit</span>';
+
+  const wPct = Math.min(100, Math.round((day.wasser / g.wasserZiel) * 100));
+  const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
+  const meals = day.mahlzeiten || [];
+  const schlaf = day.schlaf;
+
+  $('#view-heute').innerHTML =
+    heroCard(day, g) +
+
+    /* Zigaretten */
+    '<div class="card"><div class="card-head">' + bubble('zig') +
+      '<div class="titles"><div class="t1">Zigaretten</div><div class="t2">' + zigStatus + '</div></div>' +
+      '<div class="big-val">' + day.zig + '</div></div>' +
+      '<div class="btn-row">' +
+        '<button class="btn" data-act="dec" data-mod="zig" aria-label="Zigarette entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+        '<button class="btn" data-act="inc" data-mod="zig" aria-label="Zigarette hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
+      '</div></div>' +
+
+    /* Joints */
+    '<div class="card"><div class="card-head">' + bubble('joint') +
+      '<div class="titles"><div class="t1">Joints</div><div class="t2">' + jointStatus + '</div></div>' +
+      '<div class="big-val">' + day.joint + '</div></div>' +
+      '<div class="btn-row">' +
+        '<button class="btn" data-act="dec" data-mod="joint" aria-label="Joint entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+        '<button class="btn" data-act="inc" data-mod="joint" aria-label="Joint hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
+      '</div></div>' +
+
+    /* Wasser */
+    '<div class="card"><div class="card-head">' + bubble('wasser') +
+      '<div class="titles"><div class="t1">Wasser</div><div class="t2">Ziel: ' + (g.wasserZiel / 1000).toLocaleString('de-DE') + ' l</div></div>' +
+      '<div class="big-val">' + (day.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '<small>l</small></div></div>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' + wPct + '%;background:var(--c-wasser)"></div></div>' +
+      '<div class="bar-note">' + wPct + '&thinsp;% geschafft</div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+        '<button class="btn" data-act="wasser" data-ml="-250" aria-label="250 ml entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+        '<button class="btn" data-act="wasser" data-ml="250">+ 250 ml</button>' +
+        '<button class="btn" data-act="wasser" data-ml="500">+ 500 ml</button>' +
+      '</div></div>' +
+
+    /* Training */
+    '<div class="card"><div class="card-head">' + bubble('training') +
+      '<div class="titles"><div class="t1">Training</div><div class="t2">Diese Woche: ' + weekTrainingMin() + ' / ' + g.trainingZiel + ' Min.</div></div>' +
+      '<div class="big-val">' + trainMin + '<small>Min.</small></div></div>' +
+      ((day.training || []).length
+        ? '<div class="chip-list">' + day.training.map((t, i) =>
+            '<span class="chip"><span class="dot" style="background:var(--c-training)"></span>' + esc(t.art) + ' · ' + t.min + ' Min.' +
+            '<button data-act="del-training" data-i="' + i + '" aria-label="Training löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
+        : '<p class="empty-note">Noch kein Training heute.</p>') +
+      '<div class="btn-row" style="margin-top:12px"><button class="btn primary" data-act="sheet-training">' + icon('plus', 18) + ' Training eintragen</button></div></div>' +
+
+    /* Ernährung */
+    '<div class="card"><div class="card-head">' + bubble('essen') +
+      '<div class="titles"><div class="t1">Ernährung</div><div class="t2">' + meals.length + ' Mahlzeit' + (meals.length === 1 ? '' : 'en') + ' erfasst</div></div></div>' +
+      '<div class="btn-row">' + Object.entries(MEAL_TYPES).map(([k, m]) =>
+        '<button class="btn" data-act="meal" data-typ="' + k + '" style="color:' + m.color + '">' + icon('plus', 16) + ' ' + m.label + '</button>').join('') + '</div>' +
+      (meals.length
+        ? '<div class="chip-list">' + meals.map((m, i) =>
+            '<span class="chip"><span class="dot" style="background:' + MEAL_TYPES[m.typ].color + '"></span>' + m.zeit + ' · ' + MEAL_TYPES[m.typ].label +
+            '<button data-act="del-meal" data-i="' + i + '" aria-label="Mahlzeit löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
+        : '<p class="empty-note">Tippe nach jeder Mahlzeit auf eine Kategorie – ehrlich bleiben!</p>') + '</div>' +
+
+    /* Schlaf */
+    '<div class="card"><div class="card-head">' + bubble('schlaf') +
+      '<div class="titles"><div class="t1">Schlaf</div><div class="t2">Letzte Nacht · Ziel: ' + g.schlafZiel.toLocaleString('de-DE') + ' Std.</div></div>' +
+      '<div class="big-val">' + (schlaf ? schlaf.std.toLocaleString('de-DE') : '–') + '<small>Std.</small></div></div>' +
+      '<div class="stepper">' +
+        '<button class="btn" data-act="schlaf" data-d="-0.5" aria-label="30 Minuten weniger">' + icon('minus', 18) + '</button>' +
+        '<div class="count" style="font-size:22px">' + (schlaf ? schlaf.std.toLocaleString('de-DE') + ' Std.' : 'Nicht erfasst') + '</div>' +
+        '<button class="btn" data-act="schlaf" data-d="0.5" aria-label="30 Minuten mehr">' + icon('plus', 18) + '</button>' +
+      '</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' +
+        '<span style="font-size:13px;color:var(--muted);font-weight:600">Qualität</span>' +
+        '<div class="stars">' + [1, 2, 3, 4, 5].map((n) =>
+          '<button data-act="quali" data-n="' + n + '" class="' + (schlaf && schlaf.quali >= n ? 'on' : '') + '" aria-label="' + n + ' von 5 Sternen">' + iconFill('star', 20) + '</button>').join('') + '</div>' +
+      '</div></div>';
+}
+
+function weekTrainingMin() {
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7; // Mo = 0
+  let sum = 0;
+  for (let i = 0; i <= dow; i++) {
+    const d = new Date(); d.setDate(now.getDate() - i);
+    const day = DATA.days[dateKey(d)];
+    if (day && day.training) sum += day.training.reduce((s, t) => s + t.min, 0);
+  }
+  return sum;
+}
+
+/* ---------------- Diagramme (inline SVG) ---------------- */
+function barChart(series, opts) {
+  // series: [{key, label, value}], opts: {color, unit, goal, goalLabel, fmt, max}
+  const W = 340, H = 148, padT = 20, padB = 20, padL = 2, padR = 2;
+  const innerW = W - padL - padR, innerH = H - padT - padB;
+  const n = series.length;
+  const fmt = opts.fmt || ((v) => v.toLocaleString('de-DE'));
+  let max = opts.max || Math.max(opts.goal || 0, ...series.map((s) => s.value), 1);
+  max = max * 1.08;
+  const gap = n > 10 ? 2 : 6;
+  const bw = (innerW - gap * (n - 1)) / n;
+  const x = (i) => padL + i * (bw + gap);
+  const y = (v) => padT + innerH - (v / max) * innerH;
+  const showValues = n <= 10;
+  const labelEvery = n <= 10 ? 1 : Math.ceil(n / 6);
+  let out = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria || 'Diagramm') + '">';
+  // Gridlines
+  for (let i = 1; i <= 3; i++) {
+    const gy = padT + (innerH / 3) * i - (i === 3 ? 0 : 0);
+    out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--grid)" stroke-width="1"/>';
+  }
+  // Bars
+  series.forEach((s, i) => {
+    const v = s.value;
+    const bx = x(i), by = y(v);
+    const h = padT + innerH - by;
+    const r = Math.min(4, bw / 2, h);
+    if (v > 0) {
+      out += '<path d="M' + bx.toFixed(1) + ' ' + (padT + innerH).toFixed(1) +
+        ' v' + (-(h - r)).toFixed(1) +
+        ' a' + r + ' ' + r + ' 0 0 1 ' + r + ' -' + r +
+        ' h' + (bw - 2 * r).toFixed(1) +
+        ' a' + r + ' ' + r + ' 0 0 1 ' + r + ' ' + r +
+        ' v' + (h - r).toFixed(1) + ' z" fill="' + (s.color || opts.color) + '" class="bar-hit" data-tip="' + esc(s.tip || (s.label + ': ' + fmt(v) + (opts.unit ? ' ' + opts.unit : ''))) + '"/>';
+    } else {
+      out += '<rect x="' + bx.toFixed(1) + '" y="' + (padT + innerH - 2) + '" width="' + bw.toFixed(1) + '" height="2" rx="1" fill="var(--surface-3)" class="bar-hit" data-tip="' + esc(s.tip || (s.label + ': ' + fmt(0) + (opts.unit ? ' ' + opts.unit : ''))) + '"/>';
+    }
+    if (showValues && v > 0) {
+      out += '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (by - 6).toFixed(1) + '" text-anchor="middle" font-size="10" fill="var(--muted)" font-weight="600">' + fmt(v) + '</text>';
+    }
+    if (i % labelEvery === 0) {
+      out += '<text x="' + (bx + bw / 2).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" font-size="10" fill="var(--muted)">' + esc(s.label) + '</text>';
+    }
+  });
+  // Ziel-Linie
+  if (opts.goal && opts.goal < max) {
+    const gy = y(opts.goal);
+    out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="4 4"/>';
+    out += '<text x="' + (W - padR - 2) + '" y="' + (gy - 4).toFixed(1) + '" text-anchor="end" font-size="9" fill="var(--text-2)" font-weight="600">' + esc(opts.goalLabel || 'Ziel') + '</text>';
+  }
+  // Baseline
+  out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + (padT + innerH).toFixed(1) + '" y2="' + (padT + innerH).toFixed(1) + '" stroke="var(--border-strong)" stroke-width="1"/>';
+  out += '</svg>';
+  return out;
+}
+
+function lastNDays(n) {
+  const arr = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = dateKey(d);
+    arr.push({ key, date: d, day: DATA.days[key] || null });
+  }
+  return arr;
+}
+function dayLabel(d, n) {
+  if (n <= 10) return d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+  return d.getDate() + '.';
+}
+
+/* ---------------- STATISTIK ---------------- */
+function renderStatistik() {
+  const n = statPeriod;
+  const days = lastNDays(n);
+  const g = DATA.goals;
+  const logged = days.filter((x) => dayHasEntries(x.day));
+
+  const sum = (fn) => days.reduce((s, x) => s + (x.day ? fn(x.day) : 0), 0);
+  const zigSum = sum((d) => d.zig), jointSum = sum((d) => d.joint);
+  const rauchfreiTage = logged.filter((x) => x.day.zig === 0 && x.day.joint === 0).length;
+  const wasserAvg = logged.length ? Math.round(sum((d) => d.wasser) / logged.length) : 0;
+  const wasserZielTage = days.filter((x) => x.day && x.day.wasser >= g.wasserZiel).length;
+  const trainSum = sum((d) => (d.training || []).reduce((s, t) => s + t.min, 0));
+  const trainCount = sum((d) => (d.training || []).length);
+  const mealCounts = { gesund: 0, okay: 0, ungesund: 0 };
+  days.forEach((x) => (x.day && x.day.mahlzeiten || []).forEach((m) => { if (mealCounts[m.typ] !== undefined) mealCounts[m.typ]++; }));
+  const mealTotal = mealCounts.gesund + mealCounts.okay + mealCounts.ungesund;
+  const gesundPct = mealTotal ? Math.round(((mealCounts.gesund + 0.5 * mealCounts.okay) / mealTotal) * 100) : 0;
+  const schlafDays = days.filter((x) => x.day && x.day.schlaf && x.day.schlaf.std > 0);
+  const schlafAvg = schlafDays.length ? (schlafDays.reduce((s, x) => s + x.day.schlaf.std, 0) / schlafDays.length) : 0;
+
+  const mk = (mod, title, seriesFn, opts, metaHtml) => {
+    const series = days.map((x) => {
+      const v = x.day ? seriesFn(x.day) : 0;
+      return { label: dayLabel(x.date, n), value: v, tip: fmtShort(x.date) + ' · ' + (opts.fmt ? opts.fmt(v) : v.toLocaleString('de-DE')) + (opts.unit ? ' ' + opts.unit : '') };
+    });
+    return '<div class="card"><div class="card-head">' + bubble(mod) +
+      '<div class="titles"><div class="t1">' + title + '</div></div></div>' +
+      '<div class="chart-meta">' + metaHtml + '</div>' +
+      '<div class="chart-wrap">' + barChart(series, Object.assign({ color: MODULE_COLORS[mod], aria: title + ', letzte ' + n + ' Tage' }, opts)) + '</div></div>';
+  };
+
+  $('#view-statistik').innerHTML =
+    '<div class="seg" role="tablist">' +
+      '<button role="tab" class="' + (n === 7 ? 'active' : '') + '" data-period="7">7 Tage</button>' +
+      '<button role="tab" class="' + (n === 30 ? 'active' : '') + '" data-period="30">30 Tage</button>' +
+    '</div>' +
+    '<div class="kpi-grid">' +
+      '<div class="kpi"><div class="v" style="color:var(--amber)">' + loggingStreak() + '<small> Tage</small></div><div class="l">Tracking-Streak</div></div>' +
+      '<div class="kpi"><div class="v" style="color:var(--success)">' + rauchfreiTage + '<small> / ' + logged.length + '</small></div><div class="l">Rauchfreie Tage</div></div>' +
+      '<div class="kpi"><div class="v">' + trainSum + '<small> Min.</small></div><div class="l">Training gesamt</div></div>' +
+      '<div class="kpi"><div class="v">' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + '<small> Std.</small></div><div class="l">Ø Schlaf</div></div>' +
+    '</div>' +
+
+    mk('zig', 'Zigaretten', (d) => d.zig, { goal: g.zigLimit, goalLabel: 'Limit', unit: 'Stk.' },
+      '<span>Gesamt <b>' + zigSum + '</b></span><span>Ø/Tag <b>' + (n ? (zigSum / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>') +
+    mk('joint', 'Joints', (d) => d.joint, { goal: g.jointLimit, goalLabel: 'Limit', unit: 'Stk.' },
+      '<span>Gesamt <b>' + jointSum + '</b></span><span>Ø/Tag <b>' + (n ? (jointSum / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>') +
+    mk('wasser', 'Wasser', (d) => d.wasser, { goal: g.wasserZiel, goalLabel: 'Ziel', unit: 'ml', fmt: (v) => (v >= 1000 ? (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + 'l' : v) },
+      '<span>Ø/Tag <b>' + (wasserAvg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l</b></span><span>Ziel erreicht <b>' + wasserZielTage + '×</b></span>') +
+    mk('training', 'Training', (d) => (d.training || []).reduce((s, t) => s + t.min, 0), { unit: 'Min.' },
+      '<span>Gesamt <b>' + trainSum + ' Min.</b></span><span>Einheiten <b>' + trainCount + '</b></span>') +
+    mk('essen', 'Ernährung', (d) => {
+        const ms = d.mahlzeiten || []; if (!ms.length) return 0;
+        const sc = ms.reduce((s, m) => s + (m.typ === 'gesund' ? 1 : m.typ === 'okay' ? 0.5 : 0), 0);
+        return Math.round((sc / ms.length) * 100);
+      }, { max: 108, unit: '%', fmt: (v) => v },
+      '<span>Gesund-Score <b>' + gesundPct + '&thinsp;%</b></span><span>Mahlzeiten <b>' + mealTotal + '</b></span>') +
+    mk('schlaf', 'Schlaf', (d) => (d.schlaf ? d.schlaf.std : 0), { goal: g.schlafZiel, goalLabel: 'Ziel', unit: 'Std.', fmt: (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) },
+      '<span>Ø <b>' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + ' Std.</b></span><span>Erfasst <b>' + schlafDays.length + '×</b></span>');
+}
+
+/* ---------------- VERLAUF ---------------- */
+function renderVerlauf() {
+  const keys = Object.keys(DATA.days).filter((k) => dayHasEntries(DATA.days[k])).sort().reverse().slice(0, 90);
+  if (!keys.length) {
+    $('#view-verlauf').innerHTML = '<div class="card" style="text-align:center;padding:36px 20px"><p style="font-size:15px;font-weight:700">Noch keine Einträge</p><p class="empty-note">Starte heute – dein Verlauf erscheint hier.</p></div>';
+    return;
+  }
+  $('#view-verlauf').innerHTML = keys.map((k) => {
+    const d = DATA.days[k];
+    const date = keyToDate(k);
+    const trainMin = (d.training || []).reduce((s, t) => s + t.min, 0);
+    const meals = d.mahlzeiten || [];
+    const dots = [
+      meals.length ? MODULE_COLORS.essen : null,
+      trainMin ? MODULE_COLORS.training : null,
+      d.zig ? MODULE_COLORS.zig : null,
+      d.joint ? MODULE_COLORS.joint : null,
+      d.wasser ? MODULE_COLORS.wasser : null,
+      d.schlaf ? MODULE_COLORS.schlaf : null
+    ].filter(Boolean);
+    const isToday = k === todayKey();
+    return '<div class="card day-item" data-key="' + k + '">' +
+      '<button class="day-head" data-act="toggle-day" aria-expanded="false">' +
+        '<div class="d-date"><div class="t1">' + (isToday ? 'Heute' : fmtShort(date)) + '</div>' +
+        '<div class="t2">' + [d.zig ? d.zig + ' Zig.' : 'rauchfrei', trainMin ? trainMin + ' Min. Training' : null, meals.length ? meals.length + ' Mahlzeiten' : null].filter(Boolean).join(' · ') + '</div></div>' +
+        '<div class="day-dots">' + dots.map((c) => '<span style="background:' + c + '"></span>').join('') + '</div>' +
+        '<span class="chev">' + icon('chevDown', 18) + '</span>' +
+      '</button>' +
+      '<div class="day-detail">' +
+        '<div class="row"><span>Zigaretten</span><b>' + d.zig + '</b></div>' +
+        '<div class="row"><span>Joints</span><b>' + d.joint + '</b></div>' +
+        '<div class="row"><span>Wasser</span><b>' + (d.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l</b></div>' +
+        '<div class="row"><span>Training</span><b>' + (trainMin ? trainMin + ' Min. (' + d.training.map((t) => esc(t.art)).join(', ') + ')' : '–') + '</b></div>' +
+        '<div class="row"><span>Mahlzeiten</span><b>' + (meals.length ? ['gesund', 'okay', 'ungesund'].map((t) => { const c = meals.filter((m) => m.typ === t).length; return c ? c + '× ' + MEAL_TYPES[t].label.toLowerCase() : null; }).filter(Boolean).join(', ') : '–') + '</b></div>' +
+        '<div class="row"><span>Schlaf</span><b>' + (d.schlaf ? d.schlaf.std.toLocaleString('de-DE') + ' Std.' + (d.schlaf.quali ? ' · ' + d.schlaf.quali + '/5 ★' : '') : '–') + '</b></div>' +
+        '<div class="btn-row" style="margin-top:10px"><button class="btn ghost-danger" data-act="del-day" data-key="' + k + '" style="min-height:40px;font-size:14px">' + icon('trash', 16) + ' Tag löschen</button></div>' +
+      '</div></div>';
+  }).join('');
+}
+
+/* ---------------- MEHR ---------------- */
+function renderMehr() {
+  const g = DATA.goals;
+  const stepRow = (label, sub, key, step, min, max, fmt) =>
+    '<div class="setting-row"><div><div class="s-label">' + label + '</div><div class="s-sub">' + sub + '</div></div>' +
+    '<div class="num-step">' +
+      '<button data-act="goal" data-key="' + key + '" data-d="' + (-step) + '" aria-label="' + label + ' verringern">' + icon('minus', 16) + '</button>' +
+      '<span class="nv">' + fmt(g[key]) + '</span>' +
+      '<button data-act="goal" data-key="' + key + '" data-d="' + step + '" data-min="' + min + '" data-max="' + max + '" aria-label="' + label + ' erhöhen">' + icon('plus', 16) + '</button>' +
+    '</div></div>';
+
+  $('#view-mehr').innerHTML =
+    '<h2 class="section" style="margin-top:4px">Deine Ziele</h2>' +
+    '<div class="card">' +
+      stepRow('Zigaretten-Limit', 'Max. pro Tag', 'zigLimit', 1, 0, 60, (v) => v + ' / Tag') +
+      stepRow('Joint-Limit', 'Max. pro Tag', 'jointLimit', 1, 0, 20, (v) => v + ' / Tag') +
+      stepRow('Wasser-Ziel', 'Pro Tag', 'wasserZiel', 250, 500, 6000, (v) => (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l') +
+      stepRow('Trainings-Ziel', 'Minuten pro Woche', 'trainingZiel', 15, 15, 1500, (v) => v + ' Min.') +
+      stepRow('Schlaf-Ziel', 'Stunden pro Nacht', 'schlafZiel', 0.5, 4, 12, (v) => v.toLocaleString('de-DE') + ' Std.') +
+    '</div>' +
+    '<h2 class="section">Konto &amp; Sync</h2>' +
+    accountSectionHtml() +
+    '<h2 class="section">Deine Daten</h2>' +
+    '<div class="card">' +
+      '<div class="btn-row" style="flex-direction:column">' +
+        '<button class="btn" data-act="export">' + icon('download', 18) + ' Backup exportieren (JSON)</button>' +
+        '<button class="btn" data-act="import">' + icon('upload', 18) + ' Backup importieren</button>' +
+        '<input type="file" id="import-file" accept="application/json,.json" style="display:none">' +
+        '<button class="btn ghost-danger" data-act="wipe">' + icon('trash', 18) + ' Alle Daten löschen</button>' +
+      '</div>' +
+      '<p class="empty-note" style="margin-top:12px">Deine Einträge liegen lokal auf diesem Gerät – mit aktivem Cloud-Sync zusätzlich in deinem Konto. Exportiere trotzdem regelmäßig ein Backup – z.&thinsp;B. in deine Dateien-App.</p>' +
+    '</div>' +
+    '<h2 class="section">Über New Leaf</h2>' +
+    '<div class="card">' +
+      '<p style="font-size:14px;color:var(--text-2)"><b style="color:var(--text)">New Leaf v1.1</b> – dein täglicher Begleiter für bessere Gewohnheiten. Kostenlos, werbefrei, Konto optional.</p>' +
+      '<p class="empty-note" style="margin-top:8px">Tipp: Öffne diese Seite in Safari und wähle <b>Teilen → Zum Home-Bildschirm</b>, um New Leaf wie eine echte App zu nutzen.</p>' +
+    '</div>';
+}
+</script>
+<script id="app-sync">
+/* ============================================================
+   Cloud-Sync (Supabase) – optional, offline-first
+   localStorage bleibt Source of Truth für die UI. syncNow()
+   pusht die Dirty-Queue und merged danach per Last-Write-Wins
+   (Zeitstempel _u) pro Tag mit der Cloud.
+   ============================================================ */
+let sb = null;
+let sbUser = null;
+let syncInFlight = false;
+let syncTimer = null;
+let syncError = false;
+
+function syncUser() { return sbUser; }
+function pendingCount() {
+  return DATA.sync.dirtyDays.length + Object.keys(DATA.sync.deletedDays).length + (DATA.sync.goalsDirty ? 1 : 0);
+}
+
+function initSync() {
+  if (!SYNC_CONFIGURED || !window.supabase) return;
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  sb.auth.onAuthStateChange((_ev, session) => {
+    const before = sbUser ? sbUser.id : null;
+    sbUser = session ? session.user : null;
+    if ((sbUser ? sbUser.id : null) !== before) {
+      if (activeTab === 'mehr') renderMehr();
+      if (sbUser) syncNow();
+    }
+  });
+  window.addEventListener('online', () => syncNow());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+}
+/* defer-Script (supabase-js) ist vor DOMContentLoaded garantiert ausgeführt */
+document.addEventListener('DOMContentLoaded', initSync);
+
+/* Debounced-Trigger nach jeder lokalen Änderung */
+function scheduleSync() {
+  updateSyncUi();
+  if (!sb || !sbUser) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 2000);
+}
+
+async function syncNow() {
+  if (!sb || !sbUser || syncInFlight) return;
+  if (!navigator.onLine) { updateSyncUi(); return; }
+  syncInFlight = true; syncError = false; updateSyncUi();
+  try {
+    const uid = sbUser.id;
+    const stamp = (o) => o._u || DATA.meta.updated || new Date().toISOString();
+    const dayRow = (k) => ({ user_id: uid, day: k, data: DATA.days[k], updated_at: stamp(DATA.days[k]) });
+
+    /* Push: geänderte Tage (Queue-Snapshot – Änderungen während des
+       Syncs bleiben für den nächsten Lauf erhalten) */
+    const dirty = DATA.sync.dirtyDays.filter((k) => DATA.days[k]);
+    if (dirty.length) {
+      const { error } = await sb.from('days').upsert(dirty.map(dayRow));
+      if (error) throw error;
+      DATA.sync.dirtyDays = DATA.sync.dirtyDays.filter((k) => !dirty.includes(k) && DATA.days[k]);
+    }
+
+    /* Push: gelöschte Tage */
+    const dels = Object.keys(DATA.sync.deletedDays);
+    if (dels.length) {
+      const { error } = await sb.from('days').delete().eq('user_id', uid).in('day', dels);
+      if (error) throw error;
+      dels.forEach((k) => delete DATA.sync.deletedDays[k]);
+    }
+
+    /* Push: Ziele */
+    if (DATA.sync.goalsDirty) {
+      const { error } = await sb.from('goals').upsert({ user_id: uid, data: DATA.goals, updated_at: stamp(DATA.goals) });
+      if (error) throw error;
+      DATA.sync.goalsDirty = false;
+    }
+
+    /* Pull + Merge: pro Tag gewinnt der neuere Zeitstempel */
+    const { data: rDays, error: e1 } = await sb.from('days').select('day,data,updated_at');
+    if (e1) throw e1;
+    let changed = false;
+    const localOnly = new Set(Object.keys(DATA.days));
+    (rDays || []).forEach((r) => {
+      const k = String(r.day).slice(0, 10);
+      localOnly.delete(k);
+      const rT = Date.parse(r.updated_at) || 0;
+      const tomb = DATA.sync.deletedDays[k];
+      if (tomb && (Date.parse(tomb) || 0) >= rT) return; // lokal gelöscht – Delete folgt im nächsten Lauf
+      const local = DATA.days[k];
+      const lT = local ? (Date.parse(local._u) || Date.parse(DATA.meta.updated) || 0) : -1;
+      if (rT > lT) {
+        DATA.days[k] = r.data || {};
+        if (!DATA.days[k]._u) DATA.days[k]._u = r.updated_at;
+        changed = true;
+      }
+    });
+
+    /* Nur lokal vorhandene Tage hochladen (Erst-Login-Merge) */
+    const missing = Array.from(localOnly).filter((k) => dayHasEntries(DATA.days[k]));
+    if (missing.length) {
+      const { error } = await sb.from('days').upsert(missing.map(dayRow));
+      if (error) throw error;
+    }
+
+    const { data: rGoals, error: e2 } = await sb.from('goals').select('data,updated_at');
+    if (e2) throw e2;
+    if (rGoals && rGoals.length) {
+      const rT = Date.parse(rGoals[0].updated_at) || 0;
+      const lT = Date.parse(DATA.goals._u) || Date.parse(DATA.meta.updated) || 0;
+      if (rT > lT && rGoals[0].data) { DATA.goals = rGoals[0].data; changed = true; }
+    } else {
+      const { error } = await sb.from('goals').upsert({ user_id: uid, data: DATA.goals, updated_at: stamp(DATA.goals) });
+      if (error) throw error;
+    }
+
+    DATA.sync.lastSync = new Date().toISOString();
+    saveData();
+    if (changed) renderAll();
+  } catch (e) {
+    syncError = true;
+  } finally {
+    syncInFlight = false;
+    updateSyncUi();
+  }
+}
+
+/* Löscht beim „Alle Daten löschen"-Flow auch die Cloud-Daten */
+async function wipeCloudData() {
+  if (!sb || !sbUser) return;
+  try {
+    await sb.from('days').delete().eq('user_id', sbUser.id);
+    await sb.from('goals').delete().eq('user_id', sbUser.id);
+    await sb.auth.signOut();
+  } catch (e) { toast('Cloud-Daten konnten nicht gelöscht werden'); }
+}
+
+/* ---------- Sync-Status-UI ---------- */
+function syncStatusText() {
+  const p = pendingCount();
+  const chg = p + ' Änderung' + (p === 1 ? '' : 'en');
+  if (syncInFlight) return 'Synchronisiere …';
+  if (!navigator.onLine) return p ? 'Offline – ' + chg + ' warten' : 'Offline – synct bei Verbindung';
+  if (syncError) return 'Sync-Fehler – wird erneut versucht';
+  if (p) return chg + ' ausstehend';
+  return 'Alles synchron';
+}
+function lastSyncText() {
+  if (!DATA.sync.lastSync) return 'Noch nicht synchronisiert';
+  return 'Letzter Sync: ' + new Date(DATA.sync.lastSync).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function updateSyncUi() {
+  const s = $('#sync-status'); if (s) s.textContent = syncStatusText();
+  const l = $('#sync-last'); if (l) l.textContent = lastSyncText();
+}
+
+/* ---------- Konto-Sektion im Mehr-Tab ---------- */
+function accountSectionHtml() {
+  if (!SYNC_CONFIGURED) {
+    return '<div class="card"><p class="empty-note">Cloud-Sync ist noch nicht eingerichtet. Trage Supabase-URL und anon key in index.html ein – Anleitung in der README. Bis dahin bleiben alle Daten nur auf diesem Gerät.</p></div>';
+  }
+  if (!sb) {
+    return '<div class="card"><p class="empty-note">Sync-Modul konnte nicht geladen werden (offline?). Deine Daten bleiben lokal gespeichert – beim nächsten Start mit Internet klappt es wieder.</p></div>';
+  }
+  if (sbUser) {
+    return '<div class="card">' +
+      '<div class="setting-row"><div><div class="s-label">Angemeldet</div><div class="s-sub">' + esc(sbUser.email || '') + '</div></div></div>' +
+      '<div class="setting-row"><div><div class="s-label" id="sync-status">' + syncStatusText() + '</div><div class="s-sub" id="sync-last">' + lastSyncText() + '</div></div></div>' +
+      '<div class="btn-row" style="margin-top:12px">' +
+        '<button class="btn" data-act="sync-now">Jetzt synchronisieren</button>' +
+        '<button class="btn ghost-danger" data-act="auth-logout">Abmelden</button>' +
+      '</div>' +
+      '<p class="empty-note" style="margin-top:10px">Beim Abmelden bleiben deine Daten auf dem Gerät erhalten.</p>' +
+    '</div>';
+  }
+  return '<div class="card">' +
+    '<p style="font-size:14px;color:var(--text-2)">Melde dich an, um deine Einträge zu sichern und auf mehreren Geräten zu nutzen. Ohne Konto bleibt alles wie bisher lokal auf dem Gerät.</p>' +
+    '<label class="field-label" for="auth-email">E-Mail</label>' +
+    '<input class="text-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="du@beispiel.de">' +
+    '<label class="field-label" for="auth-pw">Passwort</label>' +
+    '<input class="text-input" id="auth-pw" type="password" autocomplete="current-password" placeholder="Mind. 6 Zeichen">' +
+    '<div class="btn-row" style="margin-top:12px">' +
+      '<button class="btn" data-act="auth-signup">Konto erstellen</button>' +
+      '<button class="btn primary" data-act="auth-login">Anmelden</button>' +
+    '</div>' +
+    '<p class="empty-note" style="margin-top:10px">Beim ersten Mal „Konto erstellen", danach immer „Anmelden". Dein iPhone merkt sich das Passwort im Schlüsselbund.</p>' +
+  '</div>';
+}
+
+/* ---------- Auth-Aktionen ---------- */
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el || !sb) return;
+  const act = el.dataset.act;
+
+  if (act === 'auth-login' || act === 'auth-signup') {
+    const email = ($('#auth-email') ? $('#auth-email').value : '').trim();
+    const password = $('#auth-pw') ? $('#auth-pw').value : '';
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Bitte eine gültige E-Mail eingeben'); return; }
+    if (password.length < 6) { toast('Passwort braucht mind. 6 Zeichen'); return; }
+    el.disabled = true;
+    const { error } = act === 'auth-login'
+      ? await sb.auth.signInWithPassword({ email, password })
+      : await sb.auth.signUp({ email, password });
+    el.disabled = false;
+    if (error) {
+      const msg = String(error.message || '');
+      if (msg.includes('Invalid login credentials')) toast('E-Mail oder Passwort falsch');
+      else if (msg.includes('already registered')) toast('Konto existiert schon – nutze „Anmelden"');
+      else toast(act === 'auth-login' ? 'Anmeldung fehlgeschlagen – später erneut versuchen' : 'Konto konnte nicht erstellt werden – später erneut versuchen');
+      return;
+    }
+    toast(act === 'auth-login' ? 'Angemeldet – Sync startet' : 'Konto erstellt – Sync startet');
+    /* onAuthStateChange übernimmt Rendern + ersten Sync */
+  }
+  if (act === 'auth-logout') {
+    el.disabled = true;
+    await sb.auth.signOut();
+    toast('Abgemeldet – Daten bleiben lokal erhalten');
+  }
+  if (act === 'sync-now') syncNow();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'auth-email') { const p = $('#auth-pw'); if (p) p.focus(); }
+  if (e.target.id === 'auth-pw') { const b = $('[data-act="auth-login"]'); if (b) b.click(); }
+});
+</script>
+<script id="app-actions">
+/* ============================================================
+   Bottom Sheet
+   ============================================================ */
+function openSheet(html) {
+  $('#sheet').innerHTML = '<div class="grabber"></div>' + html;
+  $('#sheet').classList.add('open');
+  $('#sheet-backdrop').classList.add('open');
+}
+function closeSheet() {
+  $('#sheet').classList.remove('open');
+  $('#sheet-backdrop').classList.remove('open');
+}
+$('#sheet-backdrop').addEventListener('click', closeSheet);
+
+/* Training-Sheet */
+let sheetState = {};
+function openTrainingSheet() {
+  sheetState = { art: 'Kraft', min: 30 };
+  openSheet(
+    '<h3>Training eintragen</h3>' +
+    '<label class="field-label">Art</label>' +
+    '<div class="opt-grid" id="train-arten">' + TRAINING_ARTEN.map((a) =>
+      '<button class="btn' + (a === sheetState.art ? ' sel' : '') + '" data-art="' + a + '">' + a + '</button>').join('') + '</div>' +
+    '<label class="field-label">Dauer</label>' +
+    '<div class="opt-grid" id="train-mins">' + [15, 30, 45, 60, 90, 120].map((m) =>
+      '<button class="btn' + (m === sheetState.min ? ' sel' : '') + '" data-min="' + m + '">' + m + ' Min.</button>').join('') + '</div>' +
+    '<div class="stepper" style="margin-top:14px">' +
+      '<button class="btn" id="train-dec" aria-label="5 Minuten weniger">' + icon('minus', 18) + '</button>' +
+      '<div class="count" style="font-size:24px" id="train-min-val">' + sheetState.min + ' Min.</div>' +
+      '<button class="btn" id="train-inc" aria-label="5 Minuten mehr">' + icon('plus', 18) + '</button>' +
+    '</div>' +
+    '<div class="btn-row" style="margin-top:18px">' +
+      '<button class="btn" id="train-cancel">Abbrechen</button>' +
+      '<button class="btn primary" id="train-save">' + icon('check', 18) + ' Speichern</button>' +
+    '</div>'
+  );
+  $('#train-arten').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-art]'); if (!b) return;
+    sheetState.art = b.dataset.art;
+    $$('#train-arten .btn').forEach((x) => x.classList.toggle('sel', x === b));
+  });
+  $('#train-mins').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-min]'); if (!b) return;
+    sheetState.min = Number(b.dataset.min);
+    $('#train-min-val').textContent = sheetState.min + ' Min.';
+    $$('#train-mins .btn').forEach((x) => x.classList.toggle('sel', x === b));
+  });
+  const bump = (d) => {
+    sheetState.min = Math.max(5, Math.min(600, sheetState.min + d));
+    $('#train-min-val').textContent = sheetState.min + ' Min.';
+    $$('#train-mins .btn').forEach((x) => x.classList.toggle('sel', Number(x.dataset.min) === sheetState.min));
+  };
+  $('#train-dec').addEventListener('click', () => bump(-5));
+  $('#train-inc').addEventListener('click', () => bump(5));
+  $('#train-cancel').addEventListener('click', closeSheet);
+  $('#train-save').addEventListener('click', () => {
+    const day = getDay(todayKey(), true);
+    day.training.push({ art: sheetState.art, min: sheetState.min });
+    touchDay(todayKey()); closeSheet(); renderAll();
+    toast(sheetState.art + ' · ' + sheetState.min + ' Min. gespeichert – stark!');
+  });
+}
+
+/* Bestätigungs-Sheet (statt confirm()) */
+function confirmSheet(title, text, confirmLabel, onConfirm) {
+  openSheet(
+    '<h3>' + esc(title) + '</h3>' +
+    '<p style="font-size:14.5px;color:var(--text-2);margin-bottom:18px">' + esc(text) + '</p>' +
+    '<div class="btn-row">' +
+      '<button class="btn" id="cf-cancel">Abbrechen</button>' +
+      '<button class="btn" id="cf-ok" style="background:rgba(242,109,109,0.16);color:var(--danger);border-color:transparent">' + esc(confirmLabel) + '</button>' +
+    '</div>'
+  );
+  $('#cf-cancel').addEventListener('click', closeSheet);
+  $('#cf-ok').addEventListener('click', () => { closeSheet(); onConfirm(); });
+}
+
+/* ============================================================
+   Export / Import
+   ============================================================ */
+function exportData() {
+  try {
+    const blob = new Blob([JSON.stringify(DATA, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'newleaf-backup-' + todayKey() + '.json';
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+    toast('Backup erstellt');
+  } catch (e) { toast('Export fehlgeschlagen'); }
+}
+function importData(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(reader.result);
+      if (!obj || typeof obj.days !== 'object') throw new Error('kein New Leaf-Backup');
+      confirmSheet('Backup importieren?', 'Deine aktuellen Daten werden durch das Backup ersetzt (' + Object.keys(obj.days).length + ' Tage).', 'Importieren', () => {
+        DATA = obj;
+        if (!DATA.goals) DATA.goals = JSON.parse(JSON.stringify(DEFAULTS.goals));
+        if (!DATA.meta) DATA.meta = JSON.parse(JSON.stringify(DEFAULTS.meta));
+        // Importstand komplett zum Hochsynchronisieren vormerken
+        const now = new Date().toISOString();
+        Object.values(DATA.days).forEach((d) => { if (!d._u) d._u = now; });
+        if (!DATA.goals._u) DATA.goals._u = now;
+        DATA.sync = { dirtyDays: Object.keys(DATA.days), goalsDirty: true, deletedDays: {}, lastSync: null };
+        saveData(); scheduleSync(); renderAll(); toast('Backup importiert');
+      });
+    } catch (e) { toast('Datei konnte nicht gelesen werden'); }
+  };
+  reader.readAsText(file);
+}
+
+/* ============================================================
+   Zentrale Klick-Behandlung
+   ============================================================ */
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+
+  /* Diagramm-Balken: Wert als Toast */
+  const bar = e.target.closest('.bar-hit');
+  if (bar && bar.dataset.tip) { toast(bar.dataset.tip); return; }
+
+  if (!el) return;
+  const act = el.dataset.act;
+  const day = () => getDay(todayKey(), true);
+
+  if (act === 'inc') { const d = day(); d[el.dataset.mod]++; touchDay(todayKey()); renderAll(); }
+  if (act === 'dec') { const d = day(); d[el.dataset.mod] = Math.max(0, d[el.dataset.mod] - 1); touchDay(todayKey()); renderAll(); }
+  if (act === 'wasser') {
+    const d = day(); d.wasser = Math.max(0, d.wasser + Number(el.dataset.ml)); touchDay(todayKey()); renderAll();
+    if (Number(el.dataset.ml) > 0 && d.wasser >= DATA.goals.wasserZiel) toast('Wasser-Ziel erreicht!');
+  }
+  if (act === 'meal') {
+    const d = day();
+    const now = new Date();
+    d.mahlzeiten.push({ typ: el.dataset.typ, zeit: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') });
+    touchDay(todayKey()); renderAll();
+  }
+  if (act === 'del-meal') { const d = day(); d.mahlzeiten.splice(Number(el.dataset.i), 1); touchDay(todayKey()); renderAll(); }
+  if (act === 'del-training') { const d = day(); d.training.splice(Number(el.dataset.i), 1); touchDay(todayKey()); renderAll(); }
+  if (act === 'sheet-training') openTrainingSheet();
+  if (act === 'schlaf') {
+    const d = day();
+    if (!d.schlaf) d.schlaf = { std: 0, quali: 0 };
+    d.schlaf.std = Math.max(0, Math.min(16, Math.round((d.schlaf.std + Number(el.dataset.d)) * 2) / 2));
+    touchDay(todayKey()); renderAll();
+  }
+  if (act === 'quali') {
+    const d = day();
+    if (!d.schlaf) d.schlaf = { std: 0, quali: 0 };
+    d.schlaf.quali = Number(el.dataset.n);
+    touchDay(todayKey()); renderAll();
+  }
+  if (act === 'toggle-day') {
+    const item = el.closest('.day-item');
+    const open = item.classList.toggle('open');
+    el.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  if (act === 'del-day') {
+    const k = el.dataset.key;
+    confirmSheet('Tag löschen?', 'Alle Einträge vom ' + fmtShort(keyToDate(k)) + ' werden entfernt.', 'Löschen', () => {
+      markDayDeleted(k); renderAll(); toast('Tag gelöscht');
+    });
+  }
+  if (act === 'goal') {
+    const k = el.dataset.key;
+    const limits = { zigLimit: [0, 60], jointLimit: [0, 20], wasserZiel: [500, 6000], trainingZiel: [15, 1500], schlafZiel: [4, 12] };
+    const [mn, mx] = limits[k];
+    DATA.goals[k] = Math.max(mn, Math.min(mx, Math.round((DATA.goals[k] + Number(el.dataset.d)) * 2) / 2));
+    touchGoals(); renderMehr(); renderAllHeaderOnly();
+  }
+  if (act === 'export') exportData();
+  if (act === 'import') $('#import-file').click();
+  if (act === 'wipe') {
+    const cloudHint = (typeof syncUser === 'function' && syncUser()) ? ' und aus der Cloud' : '';
+    confirmSheet('Wirklich alles löschen?', 'Alle Einträge und Ziele werden unwiderruflich von diesem Gerät' + cloudHint + ' entfernt. Exportiere vorher ein Backup!', 'Alles löschen', async () => {
+      await wipeCloudData();
+      DATA = JSON.parse(JSON.stringify(DEFAULTS));
+      saveData(); renderAll(); toast('Alle Daten gelöscht');
+    });
+  }
+  if (el.dataset.period) { statPeriod = Number(el.dataset.period); renderStatistik(); }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'import-file' && e.target.files && e.target.files[0]) {
+    importData(e.target.files[0]);
+    e.target.value = '';
+  }
+});
+function renderAllHeaderOnly() {
+  $('#header-date').textContent = fmtLong(new Date());
+  $('#streak-num').textContent = loggingStreak();
+}
+
+/* ============================================================
+   Tabs
+   ============================================================ */
+$$('nav.tabbar button').forEach((b) => {
+  b.addEventListener('click', () => {
+    activeTab = b.dataset.tab;
+    $$('nav.tabbar button').forEach((x) => x.classList.toggle('active', x === b));
+    $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + activeTab));
+    closeSheet();
+    renderAll();
+    window.scrollTo({ top: 0 });
+  });
+});
+
+/* ============================================================
+   Start
+   ============================================================ */
+renderAll();
+
+/* Bei Rückkehr in die App (neuer Tag?) neu rendern */
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renderAll(); });
+
+/* Service Worker für Offline-Betrieb */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline-Modus optional */ });
+  });
+}
+</script>
+</body>
+</html>
