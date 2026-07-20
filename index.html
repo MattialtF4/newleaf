@@ -1209,7 +1209,9 @@ async function syncNow() {
       const tomb = DATA.sync.deletedDays[k];
       if (tomb && (Date.parse(tomb) || 0) >= rT) return; // lokal gelöscht – Delete folgt im nächsten Lauf
       const local = DATA.days[k];
-      const lT = local ? (Date.parse(local._u) || Date.parse(DATA.meta.updated) || 0) : -1;
+      /* Nur der echte Tages-Zeitstempel zählt. KEIN Fallback auf meta.updated —
+         das ist auf einem frischen Gerät „jetzt" und würde den Pull blockieren. */
+      const lT = local ? (Date.parse(local._u) || 0) : -1;
       if (rT > lT) {
         DATA.days[k] = r.data || {};
         if (!DATA.days[k]._u) DATA.days[k]._u = r.updated_at;
@@ -1228,7 +1230,10 @@ async function syncNow() {
     if (e2) throw e2;
     if (rGoals && rGoals.length) {
       const rT = Date.parse(rGoals[0].updated_at) || 0;
-      const lT = Date.parse(DATA.goals._u) || Date.parse(DATA.meta.updated) || 0;
+      /* Wie bei den Tagen: nur goals._u vergleichen. Ohne lokalen Zeitstempel
+         gewinnt die Cloud — sonst durchläuft ein frisches Gerät das komplette
+         Onboarding erneut, weil Name/Module/onboarded nie ankommen. */
+      const lT = Date.parse(DATA.goals._u) || 0;
       if (rT > lT && rGoals[0].data) { DATA.goals = rGoals[0].data; changed = true; }
     } else {
       const { error } = await sb.from('goals').upsert({ user_id: uid, data: DATA.goals, updated_at: stamp(DATA.goals) });
@@ -1296,24 +1301,33 @@ function accountSectionHtml() {
   }
   const expired = DATA.goals.onboarded === true;
   return '<div class="card">' +
-    '<p style="font-size:14px;color:var(--text-2)">' + (expired
-      ? 'Deine Sitzung ist abgelaufen – melde dich neu an. Deine Einträge sind sicher auf diesem Gerät gespeichert.'
-      : 'Melde dich an, um deine Einträge zu sichern und auf mehreren Geräten zu nutzen.') + '</p>' +
+    (expired ? '<p style="font-size:14px;color:var(--text-2);margin-bottom:12px">Deine Sitzung ist abgelaufen – melde dich neu an. Deine Einträge sind sicher auf diesem Gerät gespeichert.</p>' : '') +
     authFormHtml() +
-    '<p class="empty-note" style="margin-top:10px">Beim ersten Mal „Konto erstellen", danach immer „Anmelden". Dein iPhone merkt sich das Passwort im Schlüsselbund.</p>' +
   '</div>';
 }
 
-/* Wiederverwendbares E-Mail+Passwort-Formular (Mehr-Tab + Onboarding) */
+/* Wiederverwendbares E-Mail+Passwort-Formular (Mehr-Tab + Onboarding).
+   authMode steuert, ob Anmelden oder Registrieren im Fokus steht. */
+let authMode = 'login';
+let authEmailDraft = '';
 function authFormHtml() {
-  return '<label class="field-label" for="auth-email">E-Mail</label>' +
-    '<input class="text-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="du@beispiel.de">' +
+  const isLogin = authMode === 'login';
+  return '<div class="seg" role="tablist" style="margin-bottom:14px">' +
+      '<button role="tab" class="' + (isLogin ? 'active' : '') + '" data-act="auth-mode" data-m="login">Anmelden</button>' +
+      '<button role="tab" class="' + (!isLogin ? 'active' : '') + '" data-act="auth-mode" data-m="signup">Registrieren</button>' +
+    '</div>' +
+    '<label class="field-label" for="auth-email" style="margin-top:4px">E-Mail</label>' +
+    '<input class="text-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="du@beispiel.de" value="' + esc(authEmailDraft) + '">' +
     '<label class="field-label" for="auth-pw">Passwort</label>' +
-    '<input class="text-input" id="auth-pw" type="password" autocomplete="current-password" placeholder="Mind. 6 Zeichen">' +
-    '<div class="btn-row" style="margin-top:12px">' +
-      '<button class="btn" data-act="auth-signup">Konto erstellen</button>' +
-      '<button class="btn primary" data-act="auth-login">Anmelden</button>' +
-    '</div>';
+    '<input class="text-input" id="auth-pw" type="password" autocomplete="' + (isLogin ? 'current-password' : 'new-password') + '" placeholder="' + (isLogin ? 'Dein Passwort' : 'Mind. 6 Zeichen') + '">' +
+    '<div class="btn-row" style="margin-top:16px">' +
+      (isLogin
+        ? '<button class="btn primary" data-act="auth-login" style="min-height:50px">Anmelden</button>'
+        : '<button class="btn primary" data-act="auth-signup" style="min-height:50px">Konto erstellen</button>') +
+    '</div>' +
+    (isLogin
+      ? ''
+      : '<p class="empty-note" style="margin-top:10px">Dein Gerät merkt sich das Passwort im Schlüsselbund.</p>');
 }
 
 /* ---------- Auth-Aktionen ---------- */
@@ -1322,6 +1336,11 @@ document.addEventListener('click', async (e) => {
   if (!el || !sb) return;
   const act = el.dataset.act;
 
+  if (act === 'auth-mode') {
+    const em = $('#auth-email'); if (em) authEmailDraft = em.value; /* Eingabe über den Moduswechsel retten */
+    authMode = el.dataset.m;
+    if (typeof obActive === 'function' && obActive()) renderOnboarding(); else renderMehr();
+  }
   if (act === 'auth-login' || act === 'auth-signup') {
     const email = ($('#auth-email') ? $('#auth-email').value : '').trim();
     const password = $('#auth-pw') ? $('#auth-pw').value : '';
@@ -1352,7 +1371,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'auth-email') { const p = $('#auth-pw'); if (p) p.focus(); }
-  if (e.target.id === 'auth-pw') { const b = $('[data-act="auth-login"]'); if (b) b.click(); }
+  if (e.target.id === 'auth-pw') { const b = $('[data-act="auth-login"]') || $('[data-act="auth-signup"]'); if (b) b.click(); }
 });
 </script>
 <script id="app-onboarding">
@@ -1406,9 +1425,14 @@ function renderOnboarding() {
       '<p class="ob-sub" style="text-align:center">Ein neues Blatt. Jeden Tag.<br>Tracke deine Gewohnheiten und Ziele – schnell, privat, auf allen deinen Geräten.</p>' +
       '<div class="ob-actions"><button class="btn primary" data-act="ob-next">Los geht\'s</button></div>';
   } else if (s === 'auth') {
-    html = obDots() + '<div class="ob-title">Dein Konto</div>' +
-      '<p class="ob-sub">Damit deine Einträge gesichert sind und auf allen Geräten landen.</p>' +
-      (sb ? authFormHtml()
+    const isLogin = authMode === 'login';
+    html = obDots() +
+      '<img class="ob-logo" src="icons/icon-192.png" alt="" style="width:64px;height:64px;border-radius:18px;margin:6px auto 18px">' +
+      '<div class="ob-title" style="text-align:center">' + (isLogin ? 'Willkommen zurück' : 'Schön, dass du da bist') + '</div>' +
+      '<p class="ob-sub" style="text-align:center">' + (isLogin
+        ? 'Melde dich an – dein Profil und deine Einträge kommen automatisch mit.'
+        : 'Erstelle dein Konto – damit sind deine Einträge gesichert und auf allen Geräten verfügbar.') + '</p>' +
+      (sb ? '<div class="card">' + authFormHtml() + '</div>'
           : '<div class="card"><p class="empty-note">Für die Einrichtung brauchst du einmalig Internet. Prüfe deine Verbindung.</p>' +
             '<div class="btn-row" style="margin-top:12px"><button class="btn" data-act="ob-retry">Erneut versuchen</button></div></div>');
   } else if (s === 'loading') {
@@ -1440,7 +1464,11 @@ function renderOnboarding() {
 
 function obNext() {
   const s = obState.step;
-  if (s === 'welcome') obState.step = sbUser ? 'name' : 'auth';
+  if (s === 'welcome') {
+    /* Sinnvoller Standard: Gerät mit Bestandsdaten → vermutlich bestehendes Konto */
+    authMode = Object.keys(DATA.days).length ? 'login' : 'signup';
+    obState.step = sbUser ? 'name' : 'auth';
+  }
   else if (s === 'name') { const i = $('#ob-name'); if (i) obState.name = i.value.trim(); obState.step = 'modules'; }
   else if (s === 'modules') {
     if (!obState.selected.length) { toast('Wähle mindestens ein Modul'); return; }
