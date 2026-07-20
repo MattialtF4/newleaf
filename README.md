@@ -6,17 +6,18 @@ mit einem kostenlosen Supabase-Konto in die Cloud synchronisieren (siehe unten).
 
 ## Was New Leaf kann
 
-- **Zigaretten & Joints** zählen, mit Tageslimit und Rauchfrei-Streak
-- **Wasser** tracken mit Schnell-Buttons (+250/+500 ml) und Tagesziel
-- **Training** eintragen (Art + Dauer) mit Wochenziel
-- **Ernährung** bewerten (Gesund / Okay / Ungesund) mit Gesund-Score
-- **Schlaf** erfassen (Dauer + Qualität)
+- **Onboarding mit Konto** (E-Mail + Passwort): Name angeben, Module wählen, los
+- **Wählbarer Modul-Katalog** (16 Module): Zigaretten, Joints, Wasser, Training,
+  Ernährung, Schlaf – plus Keine Drogen, Kein Alkohol, Kein Zucker, Kein Fastfood,
+  Journaling, Koffein, Bildschirmzeit, Deepwork, Meditation, Lesen
+- Drei Modul-Typen: **Tages-Check** (geschafft ja/nein), **Zähler mit Limit**,
+  **Minuten mit Tagesziel** – Heute-Ansicht, Statistik und Verlauf passen sich an
+- **Tagesziel-Ring** über alle aktiven Module + Rauchfrei-Streak
 - **Statistik** über 7 oder 30 Tage mit Diagrammen, Limits und Zielen
 - **Verlauf** aller Tage, **Backup-Export/-Import** als JSON-Datei
-- Läuft **offline** dank Service Worker
-- Optionaler **Cloud-Sync** (Supabase): Login per E-Mail + Passwort, Tagesdaten +
-  Ziele werden über mehrere Geräte synchronisiert – offline-first, localStorage
-  bleibt der lokale Cache
+- Läuft **offline** dank Service Worker (nach dem ersten Login sperrt dich nichts aus)
+- **Cloud-Sync** (Supabase): Tagesdaten, Ziele, Name und Modulauswahl werden über
+  alle Geräte synchronisiert – offline-first, localStorage bleibt der lokale Cache
 
 ## Installation auf dem iPhone (einmalig, ~5 Minuten)
 

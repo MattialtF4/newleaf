@@ -271,6 +271,46 @@
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
+  /* ---------- Onboarding ---------- */
+  #onboarding {
+    position: fixed; inset: 0; z-index: 80; display: none; overflow-y: auto;
+    background:
+      radial-gradient(110% 46% at 50% -8%, rgba(255,168,64,0.075), transparent 62%),
+      var(--bg);
+  }
+  #onboarding.show { display: block; }
+  .ob-inner {
+    max-width: 480px; margin: 0 auto; min-height: 100dvh;
+    padding: calc(var(--sat) + 34px) 22px calc(var(--sab) + 30px);
+    display: flex; flex-direction: column;
+  }
+  .ob-dots { display: flex; gap: 6px; margin-bottom: 26px; }
+  .ob-dots span { height: 4px; flex: 1; border-radius: 99px; background: var(--surface-3); }
+  .ob-dots span.on { background: var(--primary); }
+  .ob-title { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .ob-sub { font-size: 15px; color: var(--text-2); margin-bottom: 20px; line-height: 1.45; }
+  .ob-actions { margin-top: auto; padding-top: 24px; display: flex; gap: 8px; }
+  .ob-actions .btn { min-height: 52px; }
+  .ob-logo { width: 76px; height: 76px; border-radius: 22px; margin: 48px auto 22px; display: block; }
+  .mod-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .mod-tile {
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-s);
+    padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 8px; position: relative;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .mod-tile.sel { border-color: var(--primary); background: var(--surface-2); }
+  .mod-tile .icon-bubble {
+    align-self: flex-start; width: 36px; height: 36px; border-radius: 11px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mod-tile .mt-label { font-size: 14px; font-weight: 700; }
+  .mod-tile .mt-desc { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+  .mod-tile .mt-check {
+    position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--primary); color: var(--on-primary); display: none; align-items: center; justify-content: center;
+  }
+  .mod-tile.sel .mt-check { display: flex; }
+
   .hero-quote { font-size: 13.5px; color: var(--text-2); margin: 2px 4px 16px; }
   .chart-wrap { margin-top: 6px; }
   .chart-wrap svg { width: 100%; height: auto; }
@@ -318,6 +358,7 @@
   </div>
 </nav>
 
+<div id="onboarding"></div>
 <div class="sheet-backdrop" id="sheet-backdrop"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -365,6 +406,28 @@ if (!DATA.days) DATA.days = {};
 if (!DATA.meta) DATA.meta = JSON.parse(JSON.stringify(DEFAULTS.meta));
 if (!DATA.sync) DATA.sync = JSON.parse(JSON.stringify(DEFAULTS.sync));
 
+/* ---------- Generische Modul-Werte (Namespace day.x) ----------
+   Neue Module speichern ihren Tageswert unter day.x[modulId]:
+   abstain: 1/0 (Key fehlt = nicht erfasst), counter/duration: Zahl. */
+function getX(day, id) { return (day.x || {})[id]; }
+function setX(day, id, v) { if (!day.x) day.x = {}; day.x[id] = v; }
+function clearX(day, id) { if (day.x) delete day.x[id]; }
+
+/* ---------- Struktur-Migration ----------
+   WICHTIG: setzt bewusst KEIN goals._u und markiert nichts dirty —
+   sonst würde eine Frischinstallation per Last-Write-Wins die
+   Cloud-Goals (Name, Modulauswahl) eines anderen Geräts überschreiben. */
+function migrate() {
+  const g = DATA.goals;
+  if (!g.mods) g.mods = {};
+  if (!Array.isArray(g.modules)) {
+    const hasData = Object.keys(DATA.days).some((k) => dayHasEntries(DATA.days[k]));
+    g.modules = hasData ? ['zig', 'joint', 'wasser', 'training', 'essen', 'schlaf'] : [];
+    saveData();
+  }
+}
+migrate();
+
 /* ---------- Dirty-Tracking für den Cloud-Sync ----------
    Jede Mutation läuft über touchDay()/touchGoals(): setzt den
    Zeitstempel _u (Last-Write-Wins-Merge) und merkt die Änderung
@@ -400,7 +463,7 @@ function todayKey() { return dateKey(new Date()); }
 function keyToDate(k) { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); }
 function fmtLong(d) { return d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }); }
 function fmtShort(d) { return d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }); }
-function emptyDay() { return { zig: 0, joint: 0, wasser: 0, training: [], mahlzeiten: [], schlaf: null }; }
+function emptyDay() { return { zig: 0, joint: 0, wasser: 0, training: [], mahlzeiten: [], schlaf: null, x: {} }; }
 function getDay(key, create) {
   if (!DATA.days[key] && create) DATA.days[key] = emptyDay();
   return DATA.days[key] || emptyDay();
@@ -410,7 +473,9 @@ function dayHasEntries(d) {
   return d.zig > 0 || d.joint > 0 || d.wasser > 0 ||
          (d.training && d.training.length > 0) ||
          (d.mahlzeiten && d.mahlzeiten.length > 0) ||
-         (d.schlaf && d.schlaf.std > 0) || d._touched === true;
+         (d.schlaf && d.schlaf.std > 0) ||
+         Object.keys(d.x || {}).length > 0 || /* Key-Präsenz: abstain-0 zählt als erfasst */
+         d._touched === true;
 }
 
 /* ---------- Streaks ---------- */
@@ -421,14 +486,18 @@ function loggingStreak() {
   return n;
 }
 function rauchfreiStreak() {
+  const act = activeModules();
+  const useZig = act.includes('zig'), useJoint = act.includes('joint');
+  if (!useZig && !useJoint) return 0;
+  const smoked = (day) => (useZig && day.zig > 0) || (useJoint && day.joint > 0);
   let n = 0; const d = new Date();
   const today = DATA.days[dateKey(d)];
-  if (today && (today.zig > 0 || today.joint > 0)) return 0;
+  if (today && smoked(today)) return 0;
   if (!dayHasEntries(today)) d.setDate(d.getDate() - 1);
   while (true) {
     const day = DATA.days[dateKey(d)];
     if (!dayHasEntries(day)) break;
-    if (day.zig > 0 || day.joint > 0) break;
+    if (smoked(day)) break;
     n++; d.setDate(d.getDate() - 1);
   }
   return n;
@@ -465,7 +534,17 @@ const ICONS = {
   download: '<path d="M12 3v12M7 10l5 5 5-5M4 19h16"/>',
   upload: '<path d="M12 15V3M7 8l5-5 5 5M4 19h16"/>',
   star: '<path d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.1-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/>',
-  flame: '<path d="M12 2c.5 3.5-1.5 5.6-3.2 7.4C7.1 11.2 6 12.9 6 15a6 6 0 0 0 12 0c0-1.6-.6-3-1.5-4.3-.4 1-1 1.8-2 2.3.3-3.4-.9-8-2.5-11Z"/>'
+  flame: '<path d="M12 2c.5 3.5-1.5 5.6-3.2 7.4C7.1 11.2 6 12.9 6 15a6 6 0 0 0 12 0c0-1.6-.6-3-1.5-4.3-.4 1-1 1.8-2 2.3.3-3.4-.9-8-2.5-11Z"/>',
+  shield: '<path d="M12 3l7 3v5c0 4.4-2.9 7.8-7 9-4.1-1.2-7-4.6-7-9V6zM9.5 12l2 2 3.5-4"/>',
+  glass: '<path d="M5.5 4h13l-6.5 8zM12 12v7M8.5 21h7"/>',
+  candy: '<circle cx="14" cy="10" r="4.5"/><path d="M10.8 13.2 4.5 19.5M14 5.5V3M18.5 10H21"/>',
+  burger: '<path d="M4.5 10a7.5 7.5 0 0 1 15 0zM4.5 13.5h15M6 20h12a2 2 0 0 0 2-2v-1H4v1a2 2 0 0 0 2 2Z"/>',
+  book: '<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h11M9 8h5"/>',
+  coffee: '<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M7.5 6c0-1 .8-1.2.8-2.5M11 6c0-1 .8-1.2.8-2.5"/>',
+  phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  focus: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>',
+  lotus: '<path d="M12 4.5c1.4 1.9 1.9 3.7 1.9 5.5a5.6 5.6 0 0 1-3.8 0c0-1.8.5-3.6 1.9-5.5ZM5.5 9c2.3.5 4.1 1.8 5 4a5.6 5.6 0 0 1-5 1.3C4.9 12.5 5 10.8 5.5 9ZM18.5 9c.5 1.8.6 3.5 0 5.3a5.6 5.6 0 0 1-5-1.3c.9-2.2 2.7-3.5 5-4ZM6 17.5c3.4 1.9 8.6 1.9 12 0"/>',
+  bookOpen: '<path d="M12 6.5c-1.8-1.6-4.2-2-8-2v13.5c3.8 0 6.2.4 8 2 1.8-1.6 4.2-2 8-2V4.5c-3.8 0-6.2.4-8 2ZM12 6.5V20"/>'
 };
 function icon(name, size, extra) {
   return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + (extra || '') + '>' + ICONS[name] + '</svg>';
@@ -474,7 +553,68 @@ function iconFill(name, size) {
   return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + ICONS[name] + '</svg>';
 }
 
-const MODULE_COLORS = { essen: '#E8A23D', training: '#34D399', zig: '#F87171', joint: '#A78BFA', wasser: '#38BDF8', schlaf: '#8193F5' };
+/* ============================================================
+   Modul-Registry — EINE Katalog-Definition für Onboarding,
+   Heute-Karten, Statistik, Verlauf und Ziel-Einstellungen.
+   type 'special': die 6 Alt-Module mit eigenem Datenformat/UI.
+   type 'abstain' (Tages-Check 1/0), 'counter' (Zähler+Limit),
+   'duration' (Minuten+Ziel): generisch, Werte in day.x[id].
+   ============================================================ */
+const MODULES = {
+  zig: { label: 'Zigaretten', type: 'special', icon: 'zig', color: '#F87171', desc: 'Zähler mit Tageslimit',
+    check: (d, g) => d.zig <= g.zigLimit, hasValue: (d) => d.zig > 0,
+    goalRows: [{ key: 'zigLimit', label: 'Zigaretten-Limit', sub: 'Max. pro Tag', step: 1, min: 0, max: 60, fmt: (v) => v + ' / Tag' }] },
+  joint: { label: 'Joints', type: 'special', icon: 'joint', color: '#A78BFA', desc: 'Zähler mit Tageslimit',
+    check: (d, g) => d.joint <= g.jointLimit, hasValue: (d) => d.joint > 0,
+    goalRows: [{ key: 'jointLimit', label: 'Joint-Limit', sub: 'Max. pro Tag', step: 1, min: 0, max: 20, fmt: (v) => v + ' / Tag' }] },
+  wasser: { label: 'Wasser', type: 'special', icon: 'wasser', color: '#38BDF8', desc: 'Milliliter mit Tagesziel',
+    check: (d, g) => d.wasser >= g.wasserZiel, hasValue: (d) => d.wasser > 0,
+    goalRows: [{ key: 'wasserZiel', label: 'Wasser-Ziel', sub: 'Pro Tag', step: 250, min: 500, max: 6000, fmt: (v) => (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l' }] },
+  training: { label: 'Training', type: 'special', icon: 'training', color: '#34D399', desc: 'Einheiten mit Wochenziel',
+    check: (d, g) => (d.training || []).reduce((s, t) => s + t.min, 0) > 0 || weekTrainingMin() >= g.trainingZiel,
+    hasValue: (d) => (d.training || []).length > 0,
+    goalRows: [{ key: 'trainingZiel', label: 'Trainings-Ziel', sub: 'Minuten pro Woche', step: 15, min: 15, max: 1500, fmt: (v) => v + ' Min.' }] },
+  essen: { label: 'Ernährung', type: 'special', icon: 'essen', color: '#E8A23D', desc: 'Mahlzeiten bewerten',
+    check: (d) => { const ms = d.mahlzeiten || []; if (!ms.length) return false; const sc = ms.reduce((s, m) => s + (m.typ === 'gesund' ? 1 : m.typ === 'okay' ? 0.5 : 0), 0); return sc / ms.length >= 0.5; },
+    hasValue: (d) => (d.mahlzeiten || []).length > 0, goalRows: [] },
+  schlaf: { label: 'Schlaf', type: 'special', icon: 'schlaf', color: '#8193F5', desc: 'Dauer + Qualität',
+    check: (d, g) => !!(d.schlaf && d.schlaf.std >= g.schlafZiel - 0.5), hasValue: (d) => !!d.schlaf,
+    goalRows: [{ key: 'schlafZiel', label: 'Schlaf-Ziel', sub: 'Stunden pro Nacht', step: 0.5, min: 4, max: 12, fmt: (v) => v.toLocaleString('de-DE') + ' Std.' }] },
+
+  nodrugs: { label: 'Keine Drogen', type: 'abstain', icon: 'shield', color: '#34D399', desc: 'Tages-Check: clean geblieben?', checkLabel: 'Heute clean' },
+  noalk: { label: 'Kein Alkohol', type: 'abstain', icon: 'glass', color: '#6EE7B7', desc: 'Tages-Check: nüchtern geblieben?', checkLabel: 'Heute nüchtern' },
+  nozucker: { label: 'Kein Zucker', type: 'abstain', icon: 'candy', color: '#F9A8D4', desc: 'Tages-Check: zuckerfrei?', checkLabel: 'Heute zuckerfrei' },
+  nofastfood: { label: 'Kein Fastfood', type: 'abstain', icon: 'burger', color: '#FCA5A5', desc: 'Tages-Check: selbst gekocht?', checkLabel: 'Heute geschafft' },
+  journal: { label: 'Journaling', type: 'abstain', icon: 'book', color: '#C4B5FD', desc: 'Tages-Check: geschrieben?', checkLabel: 'Heute geschrieben' },
+  koffein: { label: 'Koffein', type: 'counter', icon: 'coffee', color: '#C08A5A', desc: 'Getränke zählen, mit Limit', unit: 'Getränke', defaultCfg: { limit: 3 }, cstep: 1, cmin: 0, cmax: 20, vmax: 30 },
+  screen: { label: 'Bildschirmzeit', type: 'counter', icon: 'phone', color: '#FB923C', desc: 'Freizeit-Minuten, mit Limit', unit: 'Min.', defaultCfg: { limit: 120 }, cstep: 15, cmin: 15, cmax: 720, vmax: 1440 },
+  deepwork: { label: 'Deepwork', type: 'duration', icon: 'focus', color: '#60A5FA', desc: 'Fokus-Minuten mit Tagesziel', unit: 'Min.', defaultCfg: { ziel: 120 }, cstep: 15, cmin: 15, cmax: 720, vmax: 1440 },
+  meditation: { label: 'Meditation', type: 'duration', icon: 'lotus', color: '#8193F5', desc: 'Minuten mit Tagesziel', unit: 'Min.', defaultCfg: { ziel: 10 }, cstep: 5, cmin: 5, cmax: 180, vmax: 600 },
+  lesen: { label: 'Lesen', type: 'duration', icon: 'bookOpen', color: '#FBBF24', desc: 'Minuten mit Tagesziel', unit: 'Min.', defaultCfg: { ziel: 20 }, cstep: 10, cmin: 5, cmax: 300, vmax: 900 }
+};
+const MODULE_COLORS = Object.fromEntries(Object.entries(MODULES).map(([k, m]) => [k, m.color]));
+/* Index der Alt-Ziel-Definitionen nach goals-Key (für den goal-Klick-Handler) */
+const ALT_GOAL_ROWS = {};
+Object.values(MODULES).forEach((m) => (m.goalRows || []).forEach((r) => { ALT_GOAL_ROWS[r.key] = r; }));
+const activeModules = () => (DATA.goals.modules || []).filter((id) => MODULES[id]);
+
+/* Konfig eines generischen Moduls (defaults + Nutzer-Overrides) */
+function modCfg(id) { return Object.assign({}, MODULES[id].defaultCfg, (DATA.goals.mods || {})[id]); }
+/* Tagesziel-Check (Hero-Ring) */
+function modCheck(id, d, g) {
+  const m = MODULES[id];
+  if (m.type === 'special') return m.check(d, g);
+  const v = getX(d, id);
+  if (m.type === 'abstain') return v === 1;
+  if (m.type === 'counter') return (v || 0) <= modCfg(id).limit;
+  return (v || 0) >= modCfg(id).ziel;
+}
+/* Hat der Tag für dieses Modul einen Eintrag? (Verlauf-Dots) */
+function modHasValue(id, d) {
+  const m = MODULES[id];
+  if (m.type === 'special') return m.hasValue(d);
+  return getX(d, id) !== undefined;
+}
 const QUOTES = [
   'Kleine Schritte. Jeden Tag.',
   'Heute zählt – nicht gestern.',
@@ -502,34 +642,23 @@ function renderAll() {
 }
 
 function bubble(mod) {
-  const c = MODULE_COLORS[mod];
-  return '<div class="icon-bubble" style="background:linear-gradient(135deg,' + hexA(c, 0.24) + ',' + hexA(c, 0.07) + ');box-shadow:inset 0 0 0 1px ' + hexA(c, 0.18) + ';color:' + c + '">' + icon(mod, 20) + '</div>';
+  const m = MODULES[mod] || {};
+  const c = m.color || '#8193F5';
+  return '<div class="icon-bubble" style="background:linear-gradient(135deg,' + hexA(c, 0.24) + ',' + hexA(c, 0.07) + ');box-shadow:inset 0 0 0 1px ' + hexA(c, 0.18) + ';color:' + c + '">' + icon(m.icon || mod, 20) + '</div>';
 }
 
 function heroCard(day, g) {
-  const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
-  const meals = day.mahlzeiten || [];
-  const score = meals.length ? meals.reduce((s, m) => s + (m.typ === 'gesund' ? 1 : m.typ === 'okay' ? 0.5 : 0), 0) / meals.length : 0;
-  const checks = [
-    day.zig <= g.zigLimit && day.joint <= g.jointLimit,
-    day.wasser >= g.wasserZiel,
-    trainMin > 0 || weekTrainingMin() >= g.trainingZiel,
-    meals.length > 0 && score >= 0.5,
-    !!(day.schlaf && day.schlaf.std >= g.schlafZiel - 0.5)
-  ];
+  const act = activeModules();
+  const checks = act.map((id) => modCheck(id, day, g));
   const done = checks.filter(Boolean).length;
-  const pct = done / checks.length;
+  const pct = checks.length ? done / checks.length : 0;
   const h = new Date().getHours();
-  const greet = h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend';
+  const greet = (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 18 ? 'Guten Tag' : 'Guten Abend') + (g.name ? ', ' + esc(g.name) : '');
   const quote = QUOTES[new Date().getDate() % QUOTES.length];
   const rf = rauchfreiStreak();
   const R = 32, C = 2 * Math.PI * R;
-  return '<div class="hero">' +
-    '<div style="flex:1;min-width:0"><div class="greet">' + greet + '</div>' +
-    '<div class="quote">' + quote + '</div>' +
-    (rf > 0 ? '<div class="rf">' + iconFill('check', 13) + ' Rauchfrei seit ' + rf + ' Tag' + (rf === 1 ? '' : 'en') + '</div>' : '') +
-    '</div>' +
-    '<div class="ring-wrap" role="img" aria-label="' + done + ' von 5 Tageszielen erreicht">' +
+  const ring = checks.length
+    ? '<div class="ring-wrap" role="img" aria-label="' + done + ' von ' + checks.length + ' Tageszielen erreicht">' +
       '<svg viewBox="0 0 78 78">' +
         '<defs><linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">' +
           '<stop offset="0%" stop-color="#FFC94D"/><stop offset="100%" stop-color="#FF7A4D"/>' +
@@ -537,100 +666,151 @@ function heroCard(day, g) {
         '<circle cx="39" cy="39" r="' + R + '" fill="none" stroke="var(--surface-3)" stroke-width="7"/>' +
         (done > 0 ? '<circle cx="39" cy="39" r="' + R + '" fill="none" stroke="url(#ringGrad)" stroke-width="7" stroke-linecap="round" stroke-dasharray="' + (C * pct).toFixed(1) + ' ' + C.toFixed(1) + '"/>' : '') +
       '</svg>' +
-      '<div class="ring-center"><span class="rv">' + done + '/5</span><span class="rl">Ziele</span></div>' +
-    '</div></div>';
+      '<div class="ring-center"><span class="rv">' + done + '/' + checks.length + '</span><span class="rl">Ziele</span></div>' +
+    '</div>'
+    : '';
+  return '<div class="hero">' +
+    '<div style="flex:1;min-width:0"><div class="greet">' + greet + '</div>' +
+    '<div class="quote">' + quote + '</div>' +
+    (rf > 0 ? '<div class="rf">' + iconFill('check', 13) + ' Rauchfrei seit ' + rf + ' Tag' + (rf === 1 ? '' : 'en') + '</div>' : '') +
+    '</div>' + ring + '</div>';
 }
 
 /* ---------------- HEUTE ---------------- */
 const MEAL_TYPES = { gesund: { label: 'Gesund', color: '#34D399' }, okay: { label: 'Okay', color: '#E8A23D' }, ungesund: { label: 'Ungesund', color: '#F26D6D' } };
 const TRAINING_ARTEN = ['Kraft', 'Cardio', 'Sport', 'Yoga', 'Spaziergang', 'Sonstiges'];
 
+/* ---- Karten der 6 Alt-Module (1:1 aus dem alten renderHeute extrahiert) ---- */
+function cardZig(day, g) {
+  const zigStatus = day.zig === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' rauchfrei</span>'
+    : day.zig <= g.zigLimit ? '<span class="status-pill warn">Limit: ' + g.zigLimit + '</span>'
+    : '<span class="status-pill over">' + (day.zig - g.zigLimit) + ' über Limit</span>';
+  return '<div class="card"><div class="card-head">' + bubble('zig') +
+    '<div class="titles"><div class="t1">Zigaretten</div><div class="t2">' + zigStatus + '</div></div>' +
+    '<div class="big-val">' + day.zig + '</div></div>' +
+    '<div class="btn-row">' +
+      '<button class="btn" data-act="dec" data-mod="zig" aria-label="Zigarette entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+      '<button class="btn" data-act="inc" data-mod="zig" aria-label="Zigarette hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
+    '</div></div>';
+}
+function cardJoint(day, g) {
+  const jointStatus = day.joint === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' clean</span>'
+    : day.joint <= g.jointLimit ? '<span class="status-pill warn">Limit: ' + g.jointLimit + '</span>'
+    : '<span class="status-pill over">' + (day.joint - g.jointLimit) + ' über Limit</span>';
+  return '<div class="card"><div class="card-head">' + bubble('joint') +
+    '<div class="titles"><div class="t1">Joints</div><div class="t2">' + jointStatus + '</div></div>' +
+    '<div class="big-val">' + day.joint + '</div></div>' +
+    '<div class="btn-row">' +
+      '<button class="btn" data-act="dec" data-mod="joint" aria-label="Joint entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+      '<button class="btn" data-act="inc" data-mod="joint" aria-label="Joint hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
+    '</div></div>';
+}
+function cardWasser(day, g) {
+  const wPct = Math.min(100, Math.round((day.wasser / g.wasserZiel) * 100));
+  return '<div class="card"><div class="card-head">' + bubble('wasser') +
+    '<div class="titles"><div class="t1">Wasser</div><div class="t2">Ziel: ' + (g.wasserZiel / 1000).toLocaleString('de-DE') + ' l</div></div>' +
+    '<div class="big-val">' + (day.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '<small>l</small></div></div>' +
+    '<div class="bar-track"><div class="bar-fill" style="width:' + wPct + '%;background:var(--c-wasser)"></div></div>' +
+    '<div class="bar-note">' + wPct + '&thinsp;% geschafft</div>' +
+    '<div class="btn-row" style="margin-top:10px">' +
+      '<button class="btn" data-act="wasser" data-ml="-250" aria-label="250 ml entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+      '<button class="btn" data-act="wasser" data-ml="250">+ 250 ml</button>' +
+      '<button class="btn" data-act="wasser" data-ml="500">+ 500 ml</button>' +
+    '</div></div>';
+}
+function cardTraining(day, g) {
+  const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
+  return '<div class="card"><div class="card-head">' + bubble('training') +
+    '<div class="titles"><div class="t1">Training</div><div class="t2">Diese Woche: ' + weekTrainingMin() + ' / ' + g.trainingZiel + ' Min.</div></div>' +
+    '<div class="big-val">' + trainMin + '<small>Min.</small></div></div>' +
+    ((day.training || []).length
+      ? '<div class="chip-list">' + day.training.map((t, i) =>
+          '<span class="chip"><span class="dot" style="background:var(--c-training)"></span>' + esc(t.art) + ' · ' + t.min + ' Min.' +
+          '<button data-act="del-training" data-i="' + i + '" aria-label="Training löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
+      : '<p class="empty-note">Noch kein Training heute.</p>') +
+    '<div class="btn-row" style="margin-top:12px"><button class="btn primary" data-act="sheet-training">' + icon('plus', 18) + ' Training eintragen</button></div></div>';
+}
+function cardEssen(day) {
+  const meals = day.mahlzeiten || [];
+  return '<div class="card"><div class="card-head">' + bubble('essen') +
+    '<div class="titles"><div class="t1">Ernährung</div><div class="t2">' + meals.length + ' Mahlzeit' + (meals.length === 1 ? '' : 'en') + ' erfasst</div></div></div>' +
+    '<div class="btn-row">' + Object.entries(MEAL_TYPES).map(([k, m]) =>
+      '<button class="btn" data-act="meal" data-typ="' + k + '" style="color:' + m.color + '">' + icon('plus', 16) + ' ' + m.label + '</button>').join('') + '</div>' +
+    (meals.length
+      ? '<div class="chip-list">' + meals.map((m, i) =>
+          '<span class="chip"><span class="dot" style="background:' + MEAL_TYPES[m.typ].color + '"></span>' + m.zeit + ' · ' + MEAL_TYPES[m.typ].label +
+          '<button data-act="del-meal" data-i="' + i + '" aria-label="Mahlzeit löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
+      : '<p class="empty-note">Tippe nach jeder Mahlzeit auf eine Kategorie – ehrlich bleiben!</p>') + '</div>';
+}
+function cardSchlaf(day, g) {
+  const schlaf = day.schlaf;
+  return '<div class="card"><div class="card-head">' + bubble('schlaf') +
+    '<div class="titles"><div class="t1">Schlaf</div><div class="t2">Letzte Nacht · Ziel: ' + g.schlafZiel.toLocaleString('de-DE') + ' Std.</div></div>' +
+    '<div class="big-val">' + (schlaf ? schlaf.std.toLocaleString('de-DE') : '–') + '<small>Std.</small></div></div>' +
+    '<div class="stepper">' +
+      '<button class="btn" data-act="schlaf" data-d="-0.5" aria-label="30 Minuten weniger">' + icon('minus', 18) + '</button>' +
+      '<div class="count" style="font-size:22px">' + (schlaf ? schlaf.std.toLocaleString('de-DE') + ' Std.' : 'Nicht erfasst') + '</div>' +
+      '<button class="btn" data-act="schlaf" data-d="0.5" aria-label="30 Minuten mehr">' + icon('plus', 18) + '</button>' +
+    '</div>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' +
+      '<span style="font-size:13px;color:var(--muted);font-weight:600">Qualität</span>' +
+      '<div class="stars">' + [1, 2, 3, 4, 5].map((n) =>
+        '<button data-act="quali" data-n="' + n + '" class="' + (schlaf && schlaf.quali >= n ? 'on' : '') + '" aria-label="' + n + ' von 5 Sternen">' + iconFill('star', 20) + '</button>').join('') + '</div>' +
+    '</div></div>';
+}
+const SPECIAL_CARDS = { zig: cardZig, joint: cardJoint, wasser: cardWasser, training: cardTraining, essen: cardEssen, schlaf: cardSchlaf };
+
+/* ---- Generische Karte für abstain / counter / duration ---- */
+function genericCard(id, day) {
+  const m = MODULES[id];
+  const v = getX(day, id);
+  const cfg = modCfg(id);
+  let head2 = '', body = '', bigVal = '';
+
+  if (m.type === 'abstain') {
+    head2 = v === 1 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' geschafft</span>'
+      : v === 0 ? '<span class="status-pill over">nicht geschafft</span>'
+      : '<span class="status-pill warn">heute noch offen</span>';
+    body = '<div class="btn-row">' +
+      '<button class="btn' + (v === 1 ? ' primary' : '') + '" data-act="xcheck" data-mod="' + id + '" data-v="1">' + icon('check', 18) + ' ' + (m.checkLabel || 'Geschafft') + '</button>' +
+      '<button class="btn' + (v === 0 ? ' ghost-danger' : '') + '" data-act="xcheck" data-mod="' + id + '" data-v="0" style="' + (v === 0 ? 'background:var(--danger-tint, rgba(248,113,113,0.14));' : '') + '">' + icon('x', 16) + ' Nicht geschafft</button>' +
+    '</div>';
+  } else if (m.type === 'counter') {
+    const val = v || 0;
+    head2 = val > cfg.limit ? '<span class="status-pill over">' + (val - cfg.limit) + ' über Limit</span>'
+      : '<span class="status-pill ' + (val === 0 ? 'ok' : 'warn') + '">Limit: ' + cfg.limit + (m.unit === 'Min.' ? ' Min.' : '') + '</span>';
+    bigVal = '<div class="big-val">' + val + (m.unit === 'Min.' ? '<small>Min.</small>' : '') + '</div>';
+    body = '<div class="btn-row">' +
+      '<button class="btn" data-act="xdec" data-mod="' + id + '" aria-label="Verringern" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+      '<button class="btn" data-act="xinc" data-mod="' + id + '">' + icon('plus', 18) + ' +' + m.cstep + (m.unit === 'Min.' ? ' Min.' : '') + '</button>' +
+    '</div>';
+  } else { /* duration */
+    const val = v || 0;
+    const pct = Math.min(100, Math.round((val / cfg.ziel) * 100));
+    head2 = 'Ziel: ' + cfg.ziel + ' Min.';
+    bigVal = '<div class="big-val">' + val + '<small>Min.</small></div>';
+    body = '<div class="bar-track"><div class="bar-fill" style="width:' + pct + '%;background:' + m.color + '"></div></div>' +
+      '<div class="bar-note">' + pct + '&thinsp;% geschafft</div>' +
+      '<div class="btn-row" style="margin-top:10px">' +
+        '<button class="btn" data-act="xdur" data-mod="' + id + '" data-min="-' + m.cstep + '" aria-label="Verringern" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
+        '<button class="btn" data-act="xdur" data-mod="' + id + '" data-min="' + m.cstep + '">+ ' + m.cstep + ' Min.</button>' +
+        '<button class="btn" data-act="xdur" data-mod="' + id + '" data-min="' + (m.cstep * 2) + '">+ ' + (m.cstep * 2) + ' Min.</button>' +
+      '</div>';
+  }
+
+  return '<div class="card"><div class="card-head">' + bubble(id) +
+    '<div class="titles"><div class="t1">' + m.label + '</div><div class="t2">' + head2 + '</div></div>' +
+    bigVal + '</div>' + body + '</div>';
+}
+
 function renderHeute() {
   const key = todayKey();
   const day = getDay(key, false);
   const g = DATA.goals;
-
-  const zigStatus = day.zig === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' rauchfrei</span>'
-    : day.zig <= g.zigLimit ? '<span class="status-pill warn">Limit: ' + g.zigLimit + '</span>'
-    : '<span class="status-pill over">' + (day.zig - g.zigLimit) + ' über Limit</span>';
-  const jointStatus = day.joint === 0 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' clean</span>'
-    : day.joint <= g.jointLimit ? '<span class="status-pill warn">Limit: ' + g.jointLimit + '</span>'
-    : '<span class="status-pill over">' + (day.joint - g.jointLimit) + ' über Limit</span>';
-
-  const wPct = Math.min(100, Math.round((day.wasser / g.wasserZiel) * 100));
-  const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
-  const meals = day.mahlzeiten || [];
-  const schlaf = day.schlaf;
-
-  $('#view-heute').innerHTML =
-    heroCard(day, g) +
-
-    /* Zigaretten */
-    '<div class="card"><div class="card-head">' + bubble('zig') +
-      '<div class="titles"><div class="t1">Zigaretten</div><div class="t2">' + zigStatus + '</div></div>' +
-      '<div class="big-val">' + day.zig + '</div></div>' +
-      '<div class="btn-row">' +
-        '<button class="btn" data-act="dec" data-mod="zig" aria-label="Zigarette entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
-        '<button class="btn" data-act="inc" data-mod="zig" aria-label="Zigarette hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
-      '</div></div>' +
-
-    /* Joints */
-    '<div class="card"><div class="card-head">' + bubble('joint') +
-      '<div class="titles"><div class="t1">Joints</div><div class="t2">' + jointStatus + '</div></div>' +
-      '<div class="big-val">' + day.joint + '</div></div>' +
-      '<div class="btn-row">' +
-        '<button class="btn" data-act="dec" data-mod="joint" aria-label="Joint entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
-        '<button class="btn" data-act="inc" data-mod="joint" aria-label="Joint hinzufügen">' + icon('plus', 18) + ' 1 geraucht</button>' +
-      '</div></div>' +
-
-    /* Wasser */
-    '<div class="card"><div class="card-head">' + bubble('wasser') +
-      '<div class="titles"><div class="t1">Wasser</div><div class="t2">Ziel: ' + (g.wasserZiel / 1000).toLocaleString('de-DE') + ' l</div></div>' +
-      '<div class="big-val">' + (day.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '<small>l</small></div></div>' +
-      '<div class="bar-track"><div class="bar-fill" style="width:' + wPct + '%;background:var(--c-wasser)"></div></div>' +
-      '<div class="bar-note">' + wPct + '&thinsp;% geschafft</div>' +
-      '<div class="btn-row" style="margin-top:10px">' +
-        '<button class="btn" data-act="wasser" data-ml="-250" aria-label="250 ml entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
-        '<button class="btn" data-act="wasser" data-ml="250">+ 250 ml</button>' +
-        '<button class="btn" data-act="wasser" data-ml="500">+ 500 ml</button>' +
-      '</div></div>' +
-
-    /* Training */
-    '<div class="card"><div class="card-head">' + bubble('training') +
-      '<div class="titles"><div class="t1">Training</div><div class="t2">Diese Woche: ' + weekTrainingMin() + ' / ' + g.trainingZiel + ' Min.</div></div>' +
-      '<div class="big-val">' + trainMin + '<small>Min.</small></div></div>' +
-      ((day.training || []).length
-        ? '<div class="chip-list">' + day.training.map((t, i) =>
-            '<span class="chip"><span class="dot" style="background:var(--c-training)"></span>' + esc(t.art) + ' · ' + t.min + ' Min.' +
-            '<button data-act="del-training" data-i="' + i + '" aria-label="Training löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
-        : '<p class="empty-note">Noch kein Training heute.</p>') +
-      '<div class="btn-row" style="margin-top:12px"><button class="btn primary" data-act="sheet-training">' + icon('plus', 18) + ' Training eintragen</button></div></div>' +
-
-    /* Ernährung */
-    '<div class="card"><div class="card-head">' + bubble('essen') +
-      '<div class="titles"><div class="t1">Ernährung</div><div class="t2">' + meals.length + ' Mahlzeit' + (meals.length === 1 ? '' : 'en') + ' erfasst</div></div></div>' +
-      '<div class="btn-row">' + Object.entries(MEAL_TYPES).map(([k, m]) =>
-        '<button class="btn" data-act="meal" data-typ="' + k + '" style="color:' + m.color + '">' + icon('plus', 16) + ' ' + m.label + '</button>').join('') + '</div>' +
-      (meals.length
-        ? '<div class="chip-list">' + meals.map((m, i) =>
-            '<span class="chip"><span class="dot" style="background:' + MEAL_TYPES[m.typ].color + '"></span>' + m.zeit + ' · ' + MEAL_TYPES[m.typ].label +
-            '<button data-act="del-meal" data-i="' + i + '" aria-label="Mahlzeit löschen">' + icon('x', 13) + '</button></span>').join('') + '</div>'
-        : '<p class="empty-note">Tippe nach jeder Mahlzeit auf eine Kategorie – ehrlich bleiben!</p>') + '</div>' +
-
-    /* Schlaf */
-    '<div class="card"><div class="card-head">' + bubble('schlaf') +
-      '<div class="titles"><div class="t1">Schlaf</div><div class="t2">Letzte Nacht · Ziel: ' + g.schlafZiel.toLocaleString('de-DE') + ' Std.</div></div>' +
-      '<div class="big-val">' + (schlaf ? schlaf.std.toLocaleString('de-DE') : '–') + '<small>Std.</small></div></div>' +
-      '<div class="stepper">' +
-        '<button class="btn" data-act="schlaf" data-d="-0.5" aria-label="30 Minuten weniger">' + icon('minus', 18) + '</button>' +
-        '<div class="count" style="font-size:22px">' + (schlaf ? schlaf.std.toLocaleString('de-DE') + ' Std.' : 'Nicht erfasst') + '</div>' +
-        '<button class="btn" data-act="schlaf" data-d="0.5" aria-label="30 Minuten mehr">' + icon('plus', 18) + '</button>' +
-      '</div>' +
-      '<div style="display:flex;align-items:center;gap:10px;margin-top:10px">' +
-        '<span style="font-size:13px;color:var(--muted);font-weight:600">Qualität</span>' +
-        '<div class="stars">' + [1, 2, 3, 4, 5].map((n) =>
-          '<button data-act="quali" data-n="' + n + '" class="' + (schlaf && schlaf.quali >= n ? 'on' : '') + '" aria-label="' + n + ' von 5 Sternen">' + iconFill('star', 20) + '</button>').join('') + '</div>' +
-      '</div></div>';
+  const cards = activeModules().map((id) =>
+    SPECIAL_CARDS[id] ? SPECIAL_CARDS[id](day, g) : genericCard(id, day)).join('');
+  $('#view-heute').innerHTML = heroCard(day, g) +
+    (cards || '<div class="card" style="text-align:center;padding:32px 20px"><p style="font-size:15px;font-weight:700">Keine Module aktiv</p><p class="empty-note">Wähle unter Mehr → Module verwalten deine Ziele aus.</p></div>');
 }
 
 function weekTrainingMin() {
@@ -720,21 +900,9 @@ function renderStatistik() {
   const n = statPeriod;
   const days = lastNDays(n);
   const g = DATA.goals;
+  const act = activeModules();
   const logged = days.filter((x) => dayHasEntries(x.day));
-
   const sum = (fn) => days.reduce((s, x) => s + (x.day ? fn(x.day) : 0), 0);
-  const zigSum = sum((d) => d.zig), jointSum = sum((d) => d.joint);
-  const rauchfreiTage = logged.filter((x) => x.day.zig === 0 && x.day.joint === 0).length;
-  const wasserAvg = logged.length ? Math.round(sum((d) => d.wasser) / logged.length) : 0;
-  const wasserZielTage = days.filter((x) => x.day && x.day.wasser >= g.wasserZiel).length;
-  const trainSum = sum((d) => (d.training || []).reduce((s, t) => s + t.min, 0));
-  const trainCount = sum((d) => (d.training || []).length);
-  const mealCounts = { gesund: 0, okay: 0, ungesund: 0 };
-  days.forEach((x) => (x.day && x.day.mahlzeiten || []).forEach((m) => { if (mealCounts[m.typ] !== undefined) mealCounts[m.typ]++; }));
-  const mealTotal = mealCounts.gesund + mealCounts.okay + mealCounts.ungesund;
-  const gesundPct = mealTotal ? Math.round(((mealCounts.gesund + 0.5 * mealCounts.okay) / mealTotal) * 100) : 0;
-  const schlafDays = days.filter((x) => x.day && x.day.schlaf && x.day.schlaf.std > 0);
-  const schlafAvg = schlafDays.length ? (schlafDays.reduce((s, x) => s + x.day.schlaf.std, 0) / schlafDays.length) : 0;
 
   const mk = (mod, title, seriesFn, opts, metaHtml) => {
     const series = days.map((x) => {
@@ -747,34 +915,85 @@ function renderStatistik() {
       '<div class="chart-wrap">' + barChart(series, Object.assign({ color: MODULE_COLORS[mod], aria: title + ', letzte ' + n + ' Tage' }, opts)) + '</div></div>';
   };
 
+  /* Chart je Modul aus der Registry */
+  const chartFor = (id) => {
+    const m = MODULES[id];
+    if (id === 'zig' || id === 'joint') {
+      const s = sum((d) => d[id]);
+      return mk(id, m.label, (d) => d[id], { goal: g[id + 'Limit'], goalLabel: 'Limit', unit: 'Stk.' },
+        '<span>Gesamt <b>' + s + '</b></span><span>Ø/Tag <b>' + (n ? (s / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>');
+    }
+    if (id === 'wasser') {
+      const wasserAvg = logged.length ? Math.round(sum((d) => d.wasser) / logged.length) : 0;
+      const zielTage = days.filter((x) => x.day && x.day.wasser >= g.wasserZiel).length;
+      return mk('wasser', 'Wasser', (d) => d.wasser, { goal: g.wasserZiel, goalLabel: 'Ziel', unit: 'ml', fmt: (v) => (v >= 1000 ? (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + 'l' : v) },
+        '<span>Ø/Tag <b>' + (wasserAvg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l</b></span><span>Ziel erreicht <b>' + zielTage + '×</b></span>');
+    }
+    if (id === 'training') {
+      const trainSum = sum((d) => (d.training || []).reduce((s, t) => s + t.min, 0));
+      const trainCount = sum((d) => (d.training || []).length);
+      return mk('training', 'Training', (d) => (d.training || []).reduce((s, t) => s + t.min, 0), { unit: 'Min.' },
+        '<span>Gesamt <b>' + trainSum + ' Min.</b></span><span>Einheiten <b>' + trainCount + '</b></span>');
+    }
+    if (id === 'essen') {
+      const mealCounts = { gesund: 0, okay: 0, ungesund: 0 };
+      days.forEach((x) => (x.day && x.day.mahlzeiten || []).forEach((mm) => { if (mealCounts[mm.typ] !== undefined) mealCounts[mm.typ]++; }));
+      const mealTotal = mealCounts.gesund + mealCounts.okay + mealCounts.ungesund;
+      const gesundPct = mealTotal ? Math.round(((mealCounts.gesund + 0.5 * mealCounts.okay) / mealTotal) * 100) : 0;
+      return mk('essen', 'Ernährung', (d) => {
+          const ms = d.mahlzeiten || []; if (!ms.length) return 0;
+          const sc = ms.reduce((s, mm) => s + (mm.typ === 'gesund' ? 1 : mm.typ === 'okay' ? 0.5 : 0), 0);
+          return Math.round((sc / ms.length) * 100);
+        }, { max: 108, unit: '%', fmt: (v) => v },
+        '<span>Gesund-Score <b>' + gesundPct + '&thinsp;%</b></span><span>Mahlzeiten <b>' + mealTotal + '</b></span>');
+    }
+    if (id === 'schlaf') {
+      const schlafDays = days.filter((x) => x.day && x.day.schlaf && x.day.schlaf.std > 0);
+      const schlafAvg = schlafDays.length ? (schlafDays.reduce((s, x) => s + x.day.schlaf.std, 0) / schlafDays.length) : 0;
+      return mk('schlaf', 'Schlaf', (d) => (d.schlaf ? d.schlaf.std : 0), { goal: g.schlafZiel, goalLabel: 'Ziel', unit: 'Std.', fmt: (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) },
+        '<span>Ø <b>' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + ' Std.</b></span><span>Erfasst <b>' + schlafDays.length + '×</b></span>');
+    }
+    /* Generische Module */
+    const cfg = modCfg(id);
+    if (m.type === 'abstain') {
+      const okDays = days.filter((x) => x.day && getX(x.day, id) === 1).length;
+      const erfasst = days.filter((x) => x.day && getX(x.day, id) !== undefined).length;
+      return mk(id, m.label, (d) => (getX(d, id) === 1 ? 1 : 0), { max: 1.15, fmt: (v) => (v ? '✓' : '') },
+        '<span>Geschafft <b>' + okDays + '×</b></span><span>Erfasst <b>' + erfasst + '×</b></span>');
+    }
+    const total = sum((d) => getX(d, id) || 0);
+    const isCounter = m.type === 'counter';
+    return mk(id, m.label, (d) => getX(d, id) || 0,
+      { goal: isCounter ? cfg.limit : cfg.ziel, goalLabel: isCounter ? 'Limit' : 'Ziel', unit: m.unit },
+      '<span>Gesamt <b>' + total + (m.unit === 'Min.' ? ' Min.' : '') + '</b></span><span>Ø/Tag <b>' + (n ? (total / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>');
+  };
+
+  /* KPI-Zellen dynamisch: Streak immer, Rest je nach aktiven Modulen */
+  const kpis = ['<div class="kpi"><div class="v" style="color:var(--amber)">' + loggingStreak() + '<small> Tage</small></div><div class="l">Tracking-Streak</div></div>'];
+  if (act.includes('zig') || act.includes('joint')) {
+    const rauchfreiTage = logged.filter((x) => !(act.includes('zig') && x.day.zig > 0) && !(act.includes('joint') && x.day.joint > 0)).length;
+    kpis.push('<div class="kpi"><div class="v" style="color:var(--success)">' + rauchfreiTage + '<small> / ' + logged.length + '</small></div><div class="l">Rauchfreie Tage</div></div>');
+  }
+  const perfectDays = act.length ? logged.filter((x) => act.every((id) => modCheck(id, x.day, g))).length : 0;
+  kpis.push('<div class="kpi"><div class="v">' + perfectDays + '<small> / ' + logged.length + '</small></div><div class="l">Perfekte Tage</div></div>');
+  if (act.includes('training')) {
+    const trainSum = sum((d) => (d.training || []).reduce((s, t) => s + t.min, 0));
+    kpis.push('<div class="kpi"><div class="v">' + trainSum + '<small> Min.</small></div><div class="l">Training gesamt</div></div>');
+  }
+  if (act.includes('schlaf')) {
+    const schlafDays = days.filter((x) => x.day && x.day.schlaf && x.day.schlaf.std > 0);
+    const schlafAvg = schlafDays.length ? (schlafDays.reduce((s, x) => s + x.day.schlaf.std, 0) / schlafDays.length) : 0;
+    kpis.push('<div class="kpi"><div class="v">' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + '<small> Std.</small></div><div class="l">Ø Schlaf</div></div>');
+  }
+
   $('#view-statistik').innerHTML =
     '<div class="seg" role="tablist">' +
       '<button role="tab" class="' + (n === 7 ? 'active' : '') + '" data-period="7">7 Tage</button>' +
       '<button role="tab" class="' + (n === 30 ? 'active' : '') + '" data-period="30">30 Tage</button>' +
     '</div>' +
-    '<div class="kpi-grid">' +
-      '<div class="kpi"><div class="v" style="color:var(--amber)">' + loggingStreak() + '<small> Tage</small></div><div class="l">Tracking-Streak</div></div>' +
-      '<div class="kpi"><div class="v" style="color:var(--success)">' + rauchfreiTage + '<small> / ' + logged.length + '</small></div><div class="l">Rauchfreie Tage</div></div>' +
-      '<div class="kpi"><div class="v">' + trainSum + '<small> Min.</small></div><div class="l">Training gesamt</div></div>' +
-      '<div class="kpi"><div class="v">' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + '<small> Std.</small></div><div class="l">Ø Schlaf</div></div>' +
-    '</div>' +
-
-    mk('zig', 'Zigaretten', (d) => d.zig, { goal: g.zigLimit, goalLabel: 'Limit', unit: 'Stk.' },
-      '<span>Gesamt <b>' + zigSum + '</b></span><span>Ø/Tag <b>' + (n ? (zigSum / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>') +
-    mk('joint', 'Joints', (d) => d.joint, { goal: g.jointLimit, goalLabel: 'Limit', unit: 'Stk.' },
-      '<span>Gesamt <b>' + jointSum + '</b></span><span>Ø/Tag <b>' + (n ? (jointSum / n).toLocaleString('de-DE', { maximumFractionDigits: 1 }) : 0) + '</b></span>') +
-    mk('wasser', 'Wasser', (d) => d.wasser, { goal: g.wasserZiel, goalLabel: 'Ziel', unit: 'ml', fmt: (v) => (v >= 1000 ? (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 }) + 'l' : v) },
-      '<span>Ø/Tag <b>' + (wasserAvg / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l</b></span><span>Ziel erreicht <b>' + wasserZielTage + '×</b></span>') +
-    mk('training', 'Training', (d) => (d.training || []).reduce((s, t) => s + t.min, 0), { unit: 'Min.' },
-      '<span>Gesamt <b>' + trainSum + ' Min.</b></span><span>Einheiten <b>' + trainCount + '</b></span>') +
-    mk('essen', 'Ernährung', (d) => {
-        const ms = d.mahlzeiten || []; if (!ms.length) return 0;
-        const sc = ms.reduce((s, m) => s + (m.typ === 'gesund' ? 1 : m.typ === 'okay' ? 0.5 : 0), 0);
-        return Math.round((sc / ms.length) * 100);
-      }, { max: 108, unit: '%', fmt: (v) => v },
-      '<span>Gesund-Score <b>' + gesundPct + '&thinsp;%</b></span><span>Mahlzeiten <b>' + mealTotal + '</b></span>') +
-    mk('schlaf', 'Schlaf', (d) => (d.schlaf ? d.schlaf.std : 0), { goal: g.schlafZiel, goalLabel: 'Ziel', unit: 'Std.', fmt: (v) => v.toLocaleString('de-DE', { maximumFractionDigits: 1 }) },
-      '<span>Ø <b>' + (schlafAvg ? schlafAvg.toLocaleString('de-DE', { maximumFractionDigits: 1 }) : '–') + ' Std.</b></span><span>Erfasst <b>' + schlafDays.length + '×</b></span>');
+    '<div class="kpi-grid">' + kpis.slice(0, 4).join('') + '</div>' +
+    (act.length ? act.map(chartFor).join('')
+      : '<div class="card" style="text-align:center;padding:32px 20px"><p class="empty-note">Keine Module aktiv.</p></div>');
 }
 
 /* ---------------- VERLAUF ---------------- */
@@ -784,58 +1003,99 @@ function renderVerlauf() {
     $('#view-verlauf').innerHTML = '<div class="card" style="text-align:center;padding:36px 20px"><p style="font-size:15px;font-weight:700">Noch keine Einträge</p><p class="empty-note">Starte heute – dein Verlauf erscheint hier.</p></div>';
     return;
   }
+  const act = activeModules();
+  /* Wert-Formatierung je Modul für die Detail-Zeilen */
+  const detailVal = (id, d) => {
+    const m = MODULES[id];
+    if (id === 'zig') return String(d.zig);
+    if (id === 'joint') return String(d.joint);
+    if (id === 'wasser') return (d.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l';
+    if (id === 'training') { const tm = (d.training || []).reduce((s, t) => s + t.min, 0); return tm ? tm + ' Min. (' + d.training.map((t) => esc(t.art)).join(', ') + ')' : '–'; }
+    if (id === 'essen') { const ms = d.mahlzeiten || []; return ms.length ? ['gesund', 'okay', 'ungesund'].map((t) => { const c = ms.filter((mm) => mm.typ === t).length; return c ? c + '× ' + MEAL_TYPES[t].label.toLowerCase() : null; }).filter(Boolean).join(', ') : '–'; }
+    if (id === 'schlaf') return d.schlaf ? d.schlaf.std.toLocaleString('de-DE') + ' Std.' + (d.schlaf.quali ? ' · ' + d.schlaf.quali + '/5 ★' : '') : '–';
+    const v = getX(d, id);
+    if (v === undefined) return '–';
+    if (m.type === 'abstain') return v === 1 ? '✓ geschafft' : '✗ nicht geschafft';
+    return v + ' ' + (m.unit || '');
+  };
+  /* Kurz-Zusammenfassung im Listenkopf */
+  const summary = (d) => {
+    const parts = [];
+    if ((act.includes('zig') || act.includes('joint')) && !d.zig && !d.joint) parts.push('rauchfrei');
+    if (d.zig) parts.push(d.zig + ' Zig.');
+    const tm = (d.training || []).reduce((s, t) => s + t.min, 0);
+    if (tm) parts.push(tm + ' Min. Training');
+    if ((d.mahlzeiten || []).length) parts.push(d.mahlzeiten.length + ' Mahlzeiten');
+    Object.keys(d.x || {}).forEach((id) => {
+      const m = MODULES[id]; if (!m) return;
+      const v = d.x[id];
+      if (m.type === 'abstain') parts.push(m.label + (v === 1 ? ' ✓' : ' ✗'));
+      else if (v) parts.push(v + ' ' + (m.unit === 'Min.' ? 'Min. ' : '× ') + m.label);
+    });
+    return parts.slice(0, 3).join(' · ') || 'Eintrag';
+  };
+
   $('#view-verlauf').innerHTML = keys.map((k) => {
     const d = DATA.days[k];
     const date = keyToDate(k);
-    const trainMin = (d.training || []).reduce((s, t) => s + t.min, 0);
-    const meals = d.mahlzeiten || [];
-    const dots = [
-      meals.length ? MODULE_COLORS.essen : null,
-      trainMin ? MODULE_COLORS.training : null,
-      d.zig ? MODULE_COLORS.zig : null,
-      d.joint ? MODULE_COLORS.joint : null,
-      d.wasser ? MODULE_COLORS.wasser : null,
-      d.schlaf ? MODULE_COLORS.schlaf : null
-    ].filter(Boolean);
+    /* Alle Module mit Werten zeigen — auch inzwischen abgewählte (Daten > Auswahl) */
+    const withValue = Object.keys(MODULES).filter((id) => modHasValue(id, d));
+    const rows = Object.keys(MODULES).filter((id) => act.includes(id) || withValue.includes(id));
     const isToday = k === todayKey();
     return '<div class="card day-item" data-key="' + k + '">' +
       '<button class="day-head" data-act="toggle-day" aria-expanded="false">' +
         '<div class="d-date"><div class="t1">' + (isToday ? 'Heute' : fmtShort(date)) + '</div>' +
-        '<div class="t2">' + [d.zig ? d.zig + ' Zig.' : 'rauchfrei', trainMin ? trainMin + ' Min. Training' : null, meals.length ? meals.length + ' Mahlzeiten' : null].filter(Boolean).join(' · ') + '</div></div>' +
-        '<div class="day-dots">' + dots.map((c) => '<span style="background:' + c + '"></span>').join('') + '</div>' +
+        '<div class="t2">' + summary(d) + '</div></div>' +
+        '<div class="day-dots">' + withValue.slice(0, 6).map((id) => '<span style="background:' + MODULES[id].color + '"></span>').join('') + '</div>' +
         '<span class="chev">' + icon('chevDown', 18) + '</span>' +
       '</button>' +
       '<div class="day-detail">' +
-        '<div class="row"><span>Zigaretten</span><b>' + d.zig + '</b></div>' +
-        '<div class="row"><span>Joints</span><b>' + d.joint + '</b></div>' +
-        '<div class="row"><span>Wasser</span><b>' + (d.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l</b></div>' +
-        '<div class="row"><span>Training</span><b>' + (trainMin ? trainMin + ' Min. (' + d.training.map((t) => esc(t.art)).join(', ') + ')' : '–') + '</b></div>' +
-        '<div class="row"><span>Mahlzeiten</span><b>' + (meals.length ? ['gesund', 'okay', 'ungesund'].map((t) => { const c = meals.filter((m) => m.typ === t).length; return c ? c + '× ' + MEAL_TYPES[t].label.toLowerCase() : null; }).filter(Boolean).join(', ') : '–') + '</b></div>' +
-        '<div class="row"><span>Schlaf</span><b>' + (d.schlaf ? d.schlaf.std.toLocaleString('de-DE') + ' Std.' + (d.schlaf.quali ? ' · ' + d.schlaf.quali + '/5 ★' : '') : '–') + '</b></div>' +
+        rows.map((id) => '<div class="row"><span>' + MODULES[id].label + '</span><b>' + detailVal(id, d) + '</b></div>').join('') +
         '<div class="btn-row" style="margin-top:10px"><button class="btn ghost-danger" data-act="del-day" data-key="' + k + '" style="min-height:40px;font-size:14px">' + icon('trash', 16) + ' Tag löschen</button></div>' +
       '</div></div>';
   }).join('');
 }
 
 /* ---------------- MEHR ---------------- */
-function renderMehr() {
+/* Ziel-Stepper-Zeilen für eine Modul-Liste — genutzt vom Mehr-Tab UND vom Onboarding.
+   Alt-Module schreiben über data-key auf goals[key], generische über data-mid auf goals.mods[id]. */
+function goalRowsFor(ids) {
   const g = DATA.goals;
-  const stepRow = (label, sub, key, step, min, max, fmt) =>
+  const stepRow = (label, sub, attrs, value, fmt) =>
     '<div class="setting-row"><div><div class="s-label">' + label + '</div><div class="s-sub">' + sub + '</div></div>' +
     '<div class="num-step">' +
-      '<button data-act="goal" data-key="' + key + '" data-d="' + (-step) + '" aria-label="' + label + ' verringern">' + icon('minus', 16) + '</button>' +
-      '<span class="nv">' + fmt(g[key]) + '</span>' +
-      '<button data-act="goal" data-key="' + key + '" data-d="' + step + '" data-min="' + min + '" data-max="' + max + '" aria-label="' + label + ' erhöhen">' + icon('plus', 16) + '</button>' +
+      '<button data-act="goal" ' + attrs + ' data-dir="-1" aria-label="' + label + ' verringern">' + icon('minus', 16) + '</button>' +
+      '<span class="nv">' + fmt(value) + '</span>' +
+      '<button data-act="goal" ' + attrs + ' data-dir="1" aria-label="' + label + ' erhöhen">' + icon('plus', 16) + '</button>' +
     '</div></div>';
+  return ids.filter((id) => MODULES[id]).map((id) => {
+    const m = MODULES[id];
+    if (m.type === 'special') {
+      return (m.goalRows || []).map((r) => stepRow(r.label, r.sub, 'data-key="' + r.key + '"', g[r.key], r.fmt)).join('');
+    }
+    if (m.type === 'abstain') return '';
+    const cfg = modCfg(id);
+    const isCounter = m.type === 'counter';
+    return stepRow(m.label + (isCounter ? '-Limit' : '-Ziel'), (isCounter ? 'Max.' : 'Ziel') + ' pro Tag' + (m.unit && m.unit !== 'Min.' ? ' (' + m.unit + ')' : ''),
+      'data-mid="' + id + '"', isCounter ? cfg.limit : cfg.ziel, (v) => v + (m.unit === 'Min.' ? ' Min.' : ''));
+  }).join('');
+}
+
+function renderMehr() {
+  const g = DATA.goals;
+  const goalRowsHtml = goalRowsFor(activeModules());
 
   $('#view-mehr').innerHTML =
-    '<h2 class="section" style="margin-top:4px">Deine Ziele</h2>' +
+    '<h2 class="section" style="margin-top:4px">Profil</h2>' +
     '<div class="card">' +
-      stepRow('Zigaretten-Limit', 'Max. pro Tag', 'zigLimit', 1, 0, 60, (v) => v + ' / Tag') +
-      stepRow('Joint-Limit', 'Max. pro Tag', 'jointLimit', 1, 0, 20, (v) => v + ' / Tag') +
-      stepRow('Wasser-Ziel', 'Pro Tag', 'wasserZiel', 250, 500, 6000, (v) => (v / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + ' l') +
-      stepRow('Trainings-Ziel', 'Minuten pro Woche', 'trainingZiel', 15, 15, 1500, (v) => v + ' Min.') +
-      stepRow('Schlaf-Ziel', 'Stunden pro Nacht', 'schlafZiel', 0.5, 4, 12, (v) => v.toLocaleString('de-DE') + ' Std.') +
+      '<div class="setting-row"><div><div class="s-label">Name</div><div class="s-sub">' + (g.name ? esc(g.name) : 'Nicht gesetzt') + '</div></div>' +
+        '<button class="btn" data-act="edit-name" style="flex:none;min-height:40px;padding:0 16px;font-size:14px">Ändern</button></div>' +
+      '<div class="setting-row"><div><div class="s-label">Module</div><div class="s-sub">' + activeModules().length + ' aktiv</div></div>' +
+        '<button class="btn" data-act="manage-mods" style="flex:none;min-height:40px;padding:0 16px;font-size:14px">Verwalten</button></div>' +
+    '</div>' +
+    '<h2 class="section">Deine Ziele</h2>' +
+    '<div class="card">' +
+      (goalRowsHtml || '<p class="empty-note">Keine einstellbaren Ziele – aktiviere Module unter „Verwalten".</p>') +
     '</div>' +
     '<h2 class="section">Konto &amp; Sync</h2>' +
     accountSectionHtml() +
@@ -851,7 +1111,7 @@ function renderMehr() {
     '</div>' +
     '<h2 class="section">Über New Leaf</h2>' +
     '<div class="card">' +
-      '<p style="font-size:14px;color:var(--text-2)"><b style="color:var(--text)">New Leaf v1.1</b> – dein täglicher Begleiter für bessere Gewohnheiten. Kostenlos, werbefrei, Konto optional.</p>' +
+      '<p style="font-size:14px;color:var(--text-2)"><b style="color:var(--text)">New Leaf v1.2</b> – dein täglicher Begleiter für bessere Gewohnheiten. Wähle deine Module, setz dir Ziele, bleib dran.</p>' +
       '<p class="empty-note" style="margin-top:8px">Tipp: Öffne diese Seite in Safari und wähle <b>Teilen → Zum Home-Bildschirm</b>, um New Leaf wie eine echte App zu nutzen.</p>' +
     '</div>';
 }
@@ -881,8 +1141,13 @@ function initSync() {
     const before = sbUser ? sbUser.id : null;
     sbUser = session ? session.user : null;
     if ((sbUser ? sbUser.id : null) !== before) {
-      if (activeTab === 'mehr') renderMehr();
-      if (sbUser) syncNow();
+      if (typeof obActive === 'function' && obActive()) {
+        /* Onboarding übernimmt: nach Login Profil laden statt Mehr-Tab rendern */
+        if (sbUser) obAfterLogin(); else renderOnboarding();
+      } else {
+        if (activeTab === 'mehr') renderMehr();
+        if (sbUser) syncNow();
+      }
     }
   });
   window.addEventListener('online', () => syncNow());
@@ -1029,18 +1294,26 @@ function accountSectionHtml() {
       '<p class="empty-note" style="margin-top:10px">Beim Abmelden bleiben deine Daten auf dem Gerät erhalten.</p>' +
     '</div>';
   }
+  const expired = DATA.goals.onboarded === true;
   return '<div class="card">' +
-    '<p style="font-size:14px;color:var(--text-2)">Melde dich an, um deine Einträge zu sichern und auf mehreren Geräten zu nutzen. Ohne Konto bleibt alles wie bisher lokal auf dem Gerät.</p>' +
-    '<label class="field-label" for="auth-email">E-Mail</label>' +
+    '<p style="font-size:14px;color:var(--text-2)">' + (expired
+      ? 'Deine Sitzung ist abgelaufen – melde dich neu an. Deine Einträge sind sicher auf diesem Gerät gespeichert.'
+      : 'Melde dich an, um deine Einträge zu sichern und auf mehreren Geräten zu nutzen.') + '</p>' +
+    authFormHtml() +
+    '<p class="empty-note" style="margin-top:10px">Beim ersten Mal „Konto erstellen", danach immer „Anmelden". Dein iPhone merkt sich das Passwort im Schlüsselbund.</p>' +
+  '</div>';
+}
+
+/* Wiederverwendbares E-Mail+Passwort-Formular (Mehr-Tab + Onboarding) */
+function authFormHtml() {
+  return '<label class="field-label" for="auth-email">E-Mail</label>' +
     '<input class="text-input" id="auth-email" type="email" inputmode="email" autocomplete="username" placeholder="du@beispiel.de">' +
     '<label class="field-label" for="auth-pw">Passwort</label>' +
     '<input class="text-input" id="auth-pw" type="password" autocomplete="current-password" placeholder="Mind. 6 Zeichen">' +
     '<div class="btn-row" style="margin-top:12px">' +
       '<button class="btn" data-act="auth-signup">Konto erstellen</button>' +
       '<button class="btn primary" data-act="auth-login">Anmelden</button>' +
-    '</div>' +
-    '<p class="empty-note" style="margin-top:10px">Beim ersten Mal „Konto erstellen", danach immer „Anmelden". Dein iPhone merkt sich das Passwort im Schlüsselbund.</p>' +
-  '</div>';
+    '</div>';
 }
 
 /* ---------- Auth-Aktionen ---------- */
@@ -1080,6 +1353,194 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (e.target.id === 'auth-email') { const p = $('#auth-pw'); if (p) p.focus(); }
   if (e.target.id === 'auth-pw') { const b = $('[data-act="auth-login"]'); if (b) b.click(); }
+});
+</script>
+<script id="app-onboarding">
+/* ============================================================
+   Onboarding (Pflicht-Login) + Modul-Verwaltung
+   Gate ist goals.onboarded — NICHT die Live-Session, damit die
+   App offline nie aussperrt (supabase-js hält die Session lokal).
+   ============================================================ */
+let obState = null;
+function obActive() { return !!obState; }
+
+function showOnboarding() {
+  obState = { step: 'welcome', name: DATA.goals.name || '', selected: (DATA.goals.modules || []).slice() };
+  $('#app').style.display = 'none';
+  $('nav.tabbar').style.display = 'none';
+  $('#onboarding').classList.add('show');
+  renderOnboarding();
+}
+function finishOnboardingUi() {
+  obState = null;
+  $('#onboarding').classList.remove('show');
+  $('#app').style.display = '';
+  $('nav.tabbar').style.display = '';
+  renderAll();
+  window.scrollTo({ top: 0 });
+}
+
+const OB_STEPS = ['welcome', 'auth', 'name', 'modules', 'goals'];
+function obDots() {
+  const idx = Math.max(0, OB_STEPS.indexOf(obState.step === 'loading' || obState.step === 'loaderror' ? 'auth' : obState.step));
+  return '<div class="ob-dots">' + OB_STEPS.map((s, i) => '<span class="' + (i <= idx ? 'on' : '') + '"></span>').join('') + '</div>';
+}
+
+/* Katalog-Grid — geteilt zwischen Onboarding und „Module verwalten" */
+function moduleGridHtml(selected, act) {
+  return '<div class="mod-grid">' + Object.entries(MODULES).map(([id, m]) =>
+    '<button class="mod-tile' + (selected.includes(id) ? ' sel' : '') + '" data-act="' + act + '" data-id="' + id + '">' +
+      '<span class="mt-check">' + iconFill('check', 13) + '</span>' +
+      bubble(id) +
+      '<span class="mt-label">' + m.label + '</span>' +
+      '<span class="mt-desc">' + m.desc + '</span>' +
+    '</button>').join('') + '</div>';
+}
+
+function renderOnboarding() {
+  const s = obState.step;
+  let html = '';
+  if (s === 'welcome') {
+    html = '<img class="ob-logo" src="icons/icon-192.png" alt="">' +
+      '<div class="ob-title" style="text-align:center">New Leaf</div>' +
+      '<p class="ob-sub" style="text-align:center">Ein neues Blatt. Jeden Tag.<br>Tracke deine Gewohnheiten und Ziele – schnell, privat, auf allen deinen Geräten.</p>' +
+      '<div class="ob-actions"><button class="btn primary" data-act="ob-next">Los geht\'s</button></div>';
+  } else if (s === 'auth') {
+    html = obDots() + '<div class="ob-title">Dein Konto</div>' +
+      '<p class="ob-sub">Damit deine Einträge gesichert sind und auf allen Geräten landen.</p>' +
+      (sb ? authFormHtml()
+          : '<div class="card"><p class="empty-note">Für die Einrichtung brauchst du einmalig Internet. Prüfe deine Verbindung.</p>' +
+            '<div class="btn-row" style="margin-top:12px"><button class="btn" data-act="ob-retry">Erneut versuchen</button></div></div>');
+  } else if (s === 'loading') {
+    html = obDots() + '<div class="ob-title">Lade dein Profil …</div><p class="ob-sub">Einen Moment bitte.</p>';
+  } else if (s === 'loaderror') {
+    html = obDots() + '<div class="ob-title">Profil konnte nicht geladen werden</div>' +
+      '<p class="ob-sub">Das kann an der Verbindung liegen. Du kannst es erneut versuchen oder mit der Einrichtung fortfahren – vorhandene Cloud-Daten werden später zusammengeführt.</p>' +
+      '<div class="ob-actions"><button class="btn" data-act="ob-retry-pull">Erneut versuchen</button><button class="btn primary" data-act="ob-continue">Fortfahren</button></div>';
+  } else if (s === 'name') {
+    html = obDots() + '<div class="ob-title">Wie heißt du?</div>' +
+      '<p class="ob-sub">Dein Name erscheint in der täglichen Begrüßung.</p>' +
+      '<input class="text-input" id="ob-name" placeholder="Dein Vorname" autocomplete="given-name" value="' + esc(obState.name) + '">' +
+      '<div class="ob-actions"><button class="btn primary" data-act="ob-next">Weiter</button></div>';
+  } else if (s === 'modules') {
+    html = obDots() + '<div class="ob-title">Was willst du tracken?</div>' +
+      '<p class="ob-sub">Wähle deine Module – du kannst sie jederzeit unter „Mehr" ändern.</p>' +
+      moduleGridHtml(obState.selected, 'ob-toggle-mod') +
+      '<div class="ob-actions"><button class="btn" data-act="ob-back" style="flex:0 0 110px">Zurück</button>' +
+      '<button class="btn primary" data-act="ob-next">Weiter' + (obState.selected.length ? ' (' + obState.selected.length + ')' : '') + '</button></div>';
+  } else if (s === 'goals') {
+    html = obDots() + '<div class="ob-title">Deine Ziele</div>' +
+      '<p class="ob-sub">Passe Limits und Ziele an – oder übernimm einfach die Vorschläge.</p>' +
+      '<div class="card">' + (goalRowsFor(obState.selected) || '<p class="empty-note">Deine Auswahl braucht keine Zielwerte.</p>') + '</div>' +
+      '<div class="ob-actions"><button class="btn" data-act="ob-back" style="flex:0 0 110px">Zurück</button>' +
+      '<button class="btn primary" data-act="ob-finish">' + icon('check', 18) + ' Fertig</button></div>';
+  }
+  $('#onboarding').innerHTML = '<div class="ob-inner">' + html + '</div>';
+}
+
+function obNext() {
+  const s = obState.step;
+  if (s === 'welcome') obState.step = sbUser ? 'name' : 'auth';
+  else if (s === 'name') { const i = $('#ob-name'); if (i) obState.name = i.value.trim(); obState.step = 'modules'; }
+  else if (s === 'modules') {
+    if (!obState.selected.length) { toast('Wähle mindestens ein Modul'); return; }
+    obState.step = 'goals';
+  }
+  renderOnboarding();
+}
+
+/* Nach frischem Login: Profil aus der Cloud ziehen; Zweitgerät überspringt den Rest */
+async function obAfterLogin() {
+  obState.step = 'loading'; renderOnboarding();
+  await syncNow();
+  if (DATA.goals.onboarded === true) {
+    const nm = DATA.goals.name;
+    finishOnboardingUi();
+    toast('Willkommen zurück' + (nm ? ', ' + nm : '') + '!');
+    return;
+  }
+  if (syncError) { obState.step = 'loaderror'; renderOnboarding(); return; }
+  if (DATA.goals.name) obState.name = DATA.goals.name;
+  if (DATA.goals.modules && DATA.goals.modules.length) obState.selected = DATA.goals.modules.slice();
+  obState.step = 'name'; renderOnboarding();
+}
+
+function obFinish() {
+  DATA.goals.name = obState.name;
+  DATA.goals.modules = obState.selected.slice();
+  if (!DATA.goals.mods) DATA.goals.mods = {};
+  obState.selected.forEach((id) => {
+    const m = MODULES[id];
+    if (m.defaultCfg && !DATA.goals.mods[id]) DATA.goals.mods[id] = Object.assign({}, m.defaultCfg);
+  });
+  DATA.goals.onboarded = true;
+  touchGoals();
+  const nm = DATA.goals.name;
+  finishOnboardingUi();
+  toast('Willkommen' + (nm ? ', ' + nm : '') + '! Auf ein neues Blatt.');
+}
+
+/* ---------- Mehr-Tab: Name ändern & Module verwalten ---------- */
+let mmSelected = [];
+function openNameSheet() {
+  openSheet('<h3>Dein Name</h3>' +
+    '<input class="text-input" id="name-input" placeholder="Dein Vorname" autocomplete="given-name" value="' + esc(DATA.goals.name || '') + '">' +
+    '<div class="btn-row" style="margin-top:16px"><button class="btn" id="name-cancel">Abbrechen</button><button class="btn primary" data-act="name-save">Speichern</button></div>');
+  $('#name-cancel').addEventListener('click', closeSheet);
+  $('#name-input').focus();
+}
+function openModuleSheet() {
+  mmSelected = (DATA.goals.modules || []).slice();
+  openSheet('<h3>Module verwalten</h3>' +
+    '<div id="mm-grid">' + moduleGridHtml(mmSelected, 'mm-toggle-mod') + '</div>' +
+    '<p class="empty-note" style="margin-top:12px">Abwählen blendet nur aus – vorhandene Einträge bleiben gespeichert und tauchen im Verlauf weiter auf.</p>' +
+    '<div class="btn-row" style="margin-top:14px"><button class="btn" id="mm-cancel">Abbrechen</button><button class="btn primary" data-act="mm-save">Speichern</button></div>');
+  $('#mm-cancel').addEventListener('click', closeSheet);
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act;
+  if (act === 'ob-next') obNext();
+  if (act === 'ob-back') { obState.step = obState.step === 'goals' ? 'modules' : obState.step === 'modules' ? 'name' : 'welcome'; renderOnboarding(); }
+  if (act === 'ob-retry') location.reload();
+  if (act === 'ob-retry-pull') obAfterLogin();
+  if (act === 'ob-continue') { obState.step = 'name'; renderOnboarding(); }
+  if (act === 'ob-toggle-mod') {
+    const id = el.dataset.id;
+    const i = obState.selected.indexOf(id);
+    if (i >= 0) obState.selected.splice(i, 1); else obState.selected.push(id);
+    renderOnboarding();
+  }
+  if (act === 'ob-finish') obFinish();
+  if (act === 'edit-name') openNameSheet();
+  if (act === 'manage-mods') openModuleSheet();
+  if (act === 'mm-toggle-mod') {
+    const id = el.dataset.id;
+    const i = mmSelected.indexOf(id);
+    if (i >= 0) mmSelected.splice(i, 1); else mmSelected.push(id);
+    const grid = $('#mm-grid'); if (grid) grid.innerHTML = moduleGridHtml(mmSelected, 'mm-toggle-mod');
+  }
+  if (act === 'mm-save') {
+    if (!mmSelected.length) { toast('Behalte mindestens ein Modul'); return; }
+    DATA.goals.modules = mmSelected.slice();
+    if (!DATA.goals.mods) DATA.goals.mods = {};
+    mmSelected.forEach((id) => {
+      const m = MODULES[id];
+      if (m.defaultCfg && !DATA.goals.mods[id]) DATA.goals.mods[id] = Object.assign({}, m.defaultCfg);
+    });
+    touchGoals(); closeSheet(); renderAll(); toast('Module aktualisiert');
+  }
+  if (act === 'name-save') {
+    DATA.goals.name = (($('#name-input') || {}).value || '').trim();
+    touchGoals(); closeSheet(); renderAll(); toast('Name gespeichert');
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'ob-name') { const b = $('#onboarding [data-act="ob-next"]'); if (b) b.click(); }
+  if (e.target.id === 'name-input') { const b = $('[data-act="name-save"]'); if (b) b.click(); }
 });
 </script>
 <script id="app-actions">
@@ -1184,6 +1645,9 @@ function importData(file) {
         DATA = obj;
         if (!DATA.goals) DATA.goals = JSON.parse(JSON.stringify(DEFAULTS.goals));
         if (!DATA.meta) DATA.meta = JSON.parse(JSON.stringify(DEFAULTS.meta));
+        migrate();
+        /* Dieses Gerät ist bereits eingerichtet — ein altes Backup soll kein neues Onboarding erzwingen */
+        if (DATA.goals.onboarded !== true) DATA.goals.onboarded = true;
         // Importstand komplett zum Hochsynchronisieren vormerken
         const now = new Date().toISOString();
         Object.values(DATA.days).forEach((d) => { if (!d._u) d._u = now; });
@@ -1237,6 +1701,23 @@ document.addEventListener('click', (e) => {
     d.schlaf.quali = Number(el.dataset.n);
     touchDay(todayKey()); renderAll();
   }
+  /* Generische Module (day.x) */
+  if (act === 'xcheck') {
+    const d = day(); const id = el.dataset.mod; const v = Number(el.dataset.v);
+    if (getX(d, id) === v) clearX(d, id); /* erneutes Tippen = zurücknehmen */
+    else setX(d, id, v);
+    touchDay(todayKey()); renderAll();
+  }
+  if (act === 'xinc' || act === 'xdec') {
+    const d = day(); const id = el.dataset.mod; const m = MODULES[id];
+    const nv = Math.max(0, Math.min(m.vmax || 999, (getX(d, id) || 0) + (act === 'xinc' ? m.cstep : -m.cstep)));
+    setX(d, id, nv); touchDay(todayKey()); renderAll();
+  }
+  if (act === 'xdur') {
+    const d = day(); const id = el.dataset.mod; const m = MODULES[id];
+    const nv = Math.max(0, Math.min(m.vmax || 1440, (getX(d, id) || 0) + Number(el.dataset.min)));
+    setX(d, id, nv); touchDay(todayKey()); renderAll();
+  }
   if (act === 'toggle-day') {
     const item = el.closest('.day-item');
     const open = item.classList.toggle('open');
@@ -1249,11 +1730,20 @@ document.addEventListener('click', (e) => {
     });
   }
   if (act === 'goal') {
-    const k = el.dataset.key;
-    const limits = { zigLimit: [0, 60], jointLimit: [0, 20], wasserZiel: [500, 6000], trainingZiel: [15, 1500], schlafZiel: [4, 12] };
-    const [mn, mx] = limits[k];
-    DATA.goals[k] = Math.max(mn, Math.min(mx, Math.round((DATA.goals[k] + Number(el.dataset.d)) * 2) / 2));
-    touchGoals(); renderMehr(); renderAllHeaderOnly();
+    const dir = Number(el.dataset.dir);
+    if (el.dataset.mid) {
+      const id = el.dataset.mid, m = MODULES[id], cfg = modCfg(id);
+      const prop = m.type === 'counter' ? 'limit' : 'ziel';
+      if (!DATA.goals.mods) DATA.goals.mods = {};
+      if (!DATA.goals.mods[id]) DATA.goals.mods[id] = {};
+      DATA.goals.mods[id][prop] = Math.max(m.cmin, Math.min(m.cmax, cfg[prop] + dir * m.cstep));
+    } else {
+      const k = el.dataset.key, r = ALT_GOAL_ROWS[k];
+      DATA.goals[k] = Math.max(r.min, Math.min(r.max, Math.round((DATA.goals[k] + dir * r.step) * 2) / 2));
+    }
+    touchGoals();
+    if (typeof obActive === 'function' && obActive()) renderOnboarding(); else renderMehr();
+    renderAllHeaderOnly();
   }
   if (act === 'export') exportData();
   if (act === 'import') $('#import-file').click();
@@ -1262,7 +1752,9 @@ document.addEventListener('click', (e) => {
     confirmSheet('Wirklich alles löschen?', 'Alle Einträge und Ziele werden unwiderruflich von diesem Gerät' + cloudHint + ' entfernt. Exportiere vorher ein Backup!', 'Alles löschen', async () => {
       await wipeCloudData();
       DATA = JSON.parse(JSON.stringify(DEFAULTS));
-      saveData(); renderAll(); toast('Alle Daten gelöscht');
+      DATA.goals.mods = {}; DATA.goals.modules = [];
+      saveData(); toast('Alle Daten gelöscht');
+      showOnboarding();
     });
   }
   if (el.dataset.period) { statPeriod = Number(el.dataset.period); renderStatistik(); }
@@ -1293,12 +1785,14 @@ $$('nav.tabbar button').forEach((b) => {
 });
 
 /* ============================================================
-   Start
+   Start — Gate: ohne abgeschlossenes Onboarding kein App-Zugang.
+   (Session-Persistenz übernimmt supabase-js; offline sperrt nie aus.)
    ============================================================ */
-renderAll();
+if (DATA.goals.onboarded === true) renderAll();
+else showOnboarding();
 
 /* Bei Rückkehr in die App (neuer Tag?) neu rendern */
-document.addEventListener('visibilitychange', () => { if (!document.hidden) renderAll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !obActive()) renderAll(); });
 
 /* Service Worker für Offline-Betrieb */
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
