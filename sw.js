@@ -1,5 +1,5 @@
 /* New Leaf Service Worker – Cache-first, damit die App offline läuft */
-const CACHE = 'newleaf-v7';
+const CACHE = 'newleaf-v8';
 /* Muss mit dem <script>-Tag in index.html übereinstimmen */
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js';
 const ASSETS = [

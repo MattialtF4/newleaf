@@ -311,6 +311,34 @@
   }
   .mod-tile.sel .mt-check { display: flex; }
 
+  /* ---------- Streaks ---------- */
+  .streak-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .streak-row::-webkit-scrollbar { display: none; }
+  .sk-chip {
+    flex: none; display: flex; align-items: center; gap: 5px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 999px; padding: 8px 12px;
+    font-size: 13px; font-weight: 700; color: var(--amber);
+    font-variant-numeric: tabular-nums;
+  }
+  .sk-chip .sc-l { color: var(--muted); font-weight: 600; font-size: 12px; }
+  .sk-chip.cold { color: var(--muted); opacity: 0.75; }
+  .sk-chip.hot { border-color: rgba(255,183,66,0.45); box-shadow: 0 0 14px rgba(255,183,66,0.12); }
+  .streak-mini {
+    display: inline-flex; align-items: center; gap: 3px; vertical-align: 1px;
+    margin-left: 7px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(255,183,66,0.13); color: var(--amber);
+    font-size: 11.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Konfetti ---------- */
+  .confetti { position: fixed; inset: 0; z-index: 300; pointer-events: none; overflow: hidden; }
+  .confetti span {
+    position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 2px;
+    opacity: 0.95; animation: confetti-fall 2.4s ease-in forwards;
+  }
+  @keyframes confetti-fall { to { transform: translateY(108vh) rotate(720deg); opacity: 0.65; } }
+
   .hero-quote { font-size: 13.5px; color: var(--text-2); margin: 2px 4px 16px; }
   .chart-wrap { margin-top: 6px; }
   .chart-wrap svg { width: 100%; height: auto; }
@@ -498,6 +526,41 @@ function rauchfreiStreak() {
     const day = DATA.days[dateKey(d)];
     if (!dayHasEntries(day)) break;
     if (smoked(day)) break;
+    n++; d.setDate(d.getDate() - 1);
+  }
+  return n;
+}
+
+/* ---------- Modul-Streaks ---------- */
+const STREAK_MILESTONES = [3, 7, 14, 21, 30, 50, 100];
+/* „Hart gescheitert" heute = Serie ist sofort 0 (abstain ✗, Zähler über Limit).
+   Weiche Ziele (Wasser/Dauer/Schlaf) können heute noch erreicht werden. */
+function modFailedHard(id, day) {
+  const m = MODULES[id];
+  if (m.type === 'abstain') return getX(day, id) === 0;
+  if (m.type === 'counter') return (getX(day, id) || 0) > modCfg(id).limit;
+  if (id === 'zig') return day.zig > DATA.goals.zigLimit;
+  if (id === 'joint') return day.joint > DATA.goals.jointLimit;
+  return false;
+}
+/* Serie erfüllter Tage rückwärts; ein Tag zählt nur mit Einträgen UND erfülltem
+   Check (kein Streak durch Nichtstun). Heute bricht die Serie nur bei hartem
+   Scheitern; sonst läuft sie ab gestern weiter. fromKey: Startdatum (inkl.). */
+function modStreak(id, fromKey) {
+  const g = DATA.goals;
+  const d = fromKey ? keyToDate(fromKey) : new Date();
+  if (!fromKey) {
+    const today = DATA.days[dateKey(d)];
+    const fulfilled = today && dayHasEntries(today) && modCheck(id, today, g);
+    if (!fulfilled) {
+      if (today && modFailedHard(id, today)) return 0;
+      d.setDate(d.getDate() - 1);
+    }
+  }
+  let n = 0;
+  while (true) {
+    const day = DATA.days[dateKey(d)];
+    if (!day || !dayHasEntries(day) || !modCheck(id, day, g)) break;
     n++; d.setDate(d.getDate() - 1);
   }
   return n;
@@ -697,7 +760,7 @@ function cardZig(day, g) {
     : day.zig <= g.zigLimit ? '<span class="status-pill warn">Limit: ' + g.zigLimit + '</span>'
     : '<span class="status-pill over">' + (day.zig - g.zigLimit) + ' über Limit</span>';
   return '<div class="card"><div class="card-head">' + bubble('zig') +
-    '<div class="titles"><div class="t1">Zigaretten</div><div class="t2">' + zigStatus + '</div></div>' +
+    '<div class="titles"><div class="t1">Zigaretten' + streakBadgeHtml('zig') + '</div><div class="t2">' + zigStatus + '</div></div>' +
     '<div class="big-val">' + day.zig + '</div></div>' +
     '<div class="btn-row">' +
       '<button class="btn" data-act="dec" data-mod="zig" aria-label="Zigarette entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
@@ -709,7 +772,7 @@ function cardJoint(day, g) {
     : day.joint <= g.jointLimit ? '<span class="status-pill warn">Limit: ' + g.jointLimit + '</span>'
     : '<span class="status-pill over">' + (day.joint - g.jointLimit) + ' über Limit</span>';
   return '<div class="card"><div class="card-head">' + bubble('joint') +
-    '<div class="titles"><div class="t1">Joints</div><div class="t2">' + jointStatus + '</div></div>' +
+    '<div class="titles"><div class="t1">Joints' + streakBadgeHtml('joint') + '</div><div class="t2">' + jointStatus + '</div></div>' +
     '<div class="big-val">' + day.joint + '</div></div>' +
     '<div class="btn-row">' +
       '<button class="btn" data-act="dec" data-mod="joint" aria-label="Joint entfernen" style="flex:0 0 76px">' + icon('minus', 18) + '</button>' +
@@ -719,7 +782,7 @@ function cardJoint(day, g) {
 function cardWasser(day, g) {
   const wPct = Math.min(100, Math.round((day.wasser / g.wasserZiel) * 100));
   return '<div class="card"><div class="card-head">' + bubble('wasser') +
-    '<div class="titles"><div class="t1">Wasser</div><div class="t2">Ziel: ' + (g.wasserZiel / 1000).toLocaleString('de-DE') + ' l</div></div>' +
+    '<div class="titles"><div class="t1">Wasser' + streakBadgeHtml('wasser') + '</div><div class="t2">Ziel: ' + (g.wasserZiel / 1000).toLocaleString('de-DE') + ' l</div></div>' +
     '<div class="big-val">' + (day.wasser / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 }) + '<small>l</small></div></div>' +
     '<div class="bar-track"><div class="bar-fill" style="width:' + wPct + '%;background:var(--c-wasser)"></div></div>' +
     '<div class="bar-note">' + wPct + '&thinsp;% geschafft</div>' +
@@ -732,7 +795,7 @@ function cardWasser(day, g) {
 function cardTraining(day, g) {
   const trainMin = (day.training || []).reduce((s, t) => s + t.min, 0);
   return '<div class="card"><div class="card-head">' + bubble('training') +
-    '<div class="titles"><div class="t1">Training</div><div class="t2">Diese Woche: ' + weekTrainingMin() + ' / ' + g.trainingZiel + ' Min.</div></div>' +
+    '<div class="titles"><div class="t1">Training' + streakBadgeHtml('training') + '</div><div class="t2">Diese Woche: ' + weekTrainingMin() + ' / ' + g.trainingZiel + ' Min.</div></div>' +
     '<div class="big-val">' + trainMin + '<small>Min.</small></div></div>' +
     ((day.training || []).length
       ? '<div class="chip-list">' + day.training.map((t, i) =>
@@ -744,7 +807,7 @@ function cardTraining(day, g) {
 function cardEssen(day) {
   const meals = day.mahlzeiten || [];
   return '<div class="card"><div class="card-head">' + bubble('essen') +
-    '<div class="titles"><div class="t1">Ernährung</div><div class="t2">' + meals.length + ' Mahlzeit' + (meals.length === 1 ? '' : 'en') + ' erfasst</div></div></div>' +
+    '<div class="titles"><div class="t1">Ernährung' + streakBadgeHtml('essen') + '</div><div class="t2">' + meals.length + ' Mahlzeit' + (meals.length === 1 ? '' : 'en') + ' erfasst</div></div></div>' +
     '<div class="btn-row">' + Object.entries(MEAL_TYPES).map(([k, m]) =>
       '<button class="btn" data-act="meal" data-typ="' + k + '" style="color:' + m.color + '">' + icon('plus', 16) + ' ' + m.label + '</button>').join('') + '</div>' +
     (meals.length
@@ -756,7 +819,7 @@ function cardEssen(day) {
 function cardSchlaf(day, g) {
   const schlaf = day.schlaf;
   return '<div class="card"><div class="card-head">' + bubble('schlaf') +
-    '<div class="titles"><div class="t1">Schlaf</div><div class="t2">Letzte Nacht · Ziel: ' + g.schlafZiel.toLocaleString('de-DE') + ' Std.</div></div>' +
+    '<div class="titles"><div class="t1">Schlaf' + streakBadgeHtml('schlaf') + '</div><div class="t2">Letzte Nacht · Ziel: ' + g.schlafZiel.toLocaleString('de-DE') + ' Std.</div></div>' +
     '<div class="big-val">' + (schlaf ? schlaf.std.toLocaleString('de-DE') : '–') + '<small>Std.</small></div></div>' +
     '<div class="stepper">' +
       '<button class="btn" data-act="schlaf" data-d="-0.5" aria-label="30 Minuten weniger">' + icon('minus', 18) + '</button>' +
@@ -810,7 +873,7 @@ function genericCard(id, day) {
   }
 
   return '<div class="card"><div class="card-head">' + bubble(id) +
-    '<div class="titles"><div class="t1">' + m.label + '</div><div class="t2">' + head2 + '</div></div>' +
+    '<div class="titles"><div class="t1">' + m.label + streakBadgeHtml(id) + '</div><div class="t2">' + head2 + '</div></div>' +
     bigVal + '</div>' + body + '</div>';
 }
 
@@ -823,15 +886,48 @@ function catchupBannerHtml() {
   if (DATA.meta.catchupDismissed === yk) return '';
   /* Nur zeigen, wenn die App vor gestern schon genutzt wurde — sonst nervt es Neulinge */
   if (!Object.keys(DATA.days).some((k) => k < yk && dayHasEntries(DATA.days[k]))) return '';
+  /* Größte gefährdete Serie (Stand vorgestern) als Motivation nennen */
+  const vd = new Date(); vd.setDate(vd.getDate() - 2);
+  const vk = dateKey(vd);
+  let best = null;
+  activeModules().forEach((id) => {
+    const n = modStreak(id, vk);
+    if (n >= 3 && (!best || n > best.n)) best = { id, n };
+  });
+  const sub = best
+    ? 'Trag nach und rette deine ' + best.n + '-Tage-Serie bei ' + MODULES[best.id].label + '!'
+    : 'Kein Problem – trag es einfach nach.';
   return '<div class="card" style="border-color:rgba(255,183,66,0.4)">' +
     '<div class="card-head" style="margin-bottom:10px">' +
       '<div class="icon-bubble" style="background:rgba(255,183,66,0.14);color:var(--amber)">' + icon('flame', 20) + '</div>' +
-      '<div class="titles"><div class="t1">Gestern nichts getrackt</div><div class="t2">Kein Problem – trag es einfach nach.</div></div>' +
+      '<div class="titles"><div class="t1">Gestern nichts getrackt</div><div class="t2">' + sub + '</div></div>' +
     '</div>' +
     '<div class="btn-row">' +
       '<button class="btn" data-act="dismiss-catchup" style="flex:0 0 96px">Später</button>' +
       '<button class="btn primary" data-act="edit-day" data-key="' + yk + '">Gestern nachtragen</button>' +
     '</div></div>';
+}
+
+/* Streak-Badge im Kartenkopf (ab 2 Tagen) */
+function streakBadgeHtml(id) {
+  const n = modStreak(id);
+  if (n < 2) return '';
+  return '<span class="streak-mini">' + iconFill('flame', 11) + ' ' + n + '</span>';
+}
+
+/* Horizontale Streak-Leiste unter der Hero-Karte */
+function streakRowHtml() {
+  const act = activeModules();
+  if (!act.length) return '';
+  return '<h2 class="section" style="margin-top:18px">Deine Streaks</h2><div class="streak-row">' +
+    act.map((id) => {
+      const m = MODULES[id];
+      const n = modStreak(id);
+      return '<div class="sk-chip' + (n >= 3 ? ' hot' : n === 0 ? ' cold' : '') + '">' +
+        '<span style="color:' + m.color + ';display:flex">' + icon(m.icon, 15) + '</span>' +
+        iconFill('flame', 13) + '<b>' + n + '</b><span class="sc-l">' + (n === 1 ? 'Tag' : 'Tage') + '</span>' +
+      '</div>';
+    }).join('') + '</div>';
 }
 
 /* Kopf im Nachtragen-Modus (viewDate ≠ heute) statt der Hero-Karte */
@@ -854,11 +950,23 @@ function renderHeute() {
   const isToday = viewDate === todayKey();
   const day = getDay(viewDate, false);
   const g = DATA.goals;
-  const cards = activeModules().map((id) =>
-    SPECIAL_CARDS[id] ? SPECIAL_CARDS[id](day, g) : genericCard(id, day)).join('');
+  const act = activeModules();
+  const cardFor = (id) => (SPECIAL_CARDS[id] ? SPECIAL_CARDS[id](day, g) : genericCard(id, day));
+  let body;
+  if (isToday) {
+    /* Struktur: erst was noch fehlt, dann das Erledigte */
+    const open = act.filter((id) => !modCheck(id, day, g));
+    const done = act.filter((id) => modCheck(id, day, g));
+    body =
+      (open.length ? '<h2 class="section">Heute noch offen</h2>' + open.map(cardFor).join('') : '') +
+      (done.length ? '<h2 class="section" style="color:var(--success)">Erledigt</h2>' + done.map(cardFor).join('') : '');
+  } else {
+    /* Nachtragen-Modus: flache Liste, kein Umsortieren beim Ausfüllen */
+    body = act.map(cardFor).join('');
+  }
   $('#view-heute').innerHTML =
-    (isToday ? catchupBannerHtml() + heroCard(day, g) : editHeaderHtml()) +
-    (cards || '<div class="card" style="text-align:center;padding:32px 20px"><p style="font-size:15px;font-weight:700">Keine Module aktiv</p><p class="empty-note">Wähle unter Mehr → Module verwalten deine Ziele aus.</p></div>');
+    (isToday ? catchupBannerHtml() + heroCard(day, g) + streakRowHtml() : editHeaderHtml()) +
+    (body || '<div class="card" style="text-align:center;padding:32px 20px"><p style="font-size:15px;font-weight:700">Keine Module aktiv</p><p class="empty-note">Wähle unter Mehr → Module verwalten deine Ziele aus.</p></div>');
 }
 
 function weekTrainingMin() {
@@ -959,7 +1067,7 @@ function renderStatistik() {
     });
     return '<div class="card"><div class="card-head">' + bubble(mod) +
       '<div class="titles"><div class="t1">' + title + '</div></div></div>' +
-      '<div class="chart-meta">' + metaHtml + '</div>' +
+      '<div class="chart-meta">' + metaHtml + '<span>Serie <b>' + modStreak(mod) + '</b></span></div>' +
       '<div class="chart-wrap">' + barChart(series, Object.assign({ color: MODULE_COLORS[mod], aria: title + ', letzte ' + n + ' Tage' }, opts)) + '</div></div>';
   };
 
@@ -1679,10 +1787,12 @@ function openTrainingSheet() {
   $('#train-inc').addEventListener('click', () => bump(5));
   $('#train-cancel').addEventListener('click', closeSheet);
   $('#train-save').addEventListener('click', () => {
+    const before = modStreak('training');
     const day = getDay(viewDate, true);
     day.training.push({ art: sheetState.art, min: sheetState.min });
     touchDay(viewDate); closeSheet(); renderAll();
     toast(sheetState.art + ' · ' + sheetState.min + ' Min. gespeichert – stark!');
+    streakFeedback('training', before);
   });
 }
 
@@ -1740,6 +1850,70 @@ function importData(file) {
 }
 
 /* ============================================================
+   Streak-Belohnung & -Trauer
+   ============================================================ */
+function confettiBurst() {
+  const wrap = document.createElement('div');
+  wrap.className = 'confetti';
+  const colors = ['#34D399', '#FFB742', '#38BDF8', '#A78BFA', '#F87171', '#F9A8D4'];
+  let html = '';
+  for (let i = 0; i < 42; i++) {
+    html += '<span style="left:' + (Math.random() * 100).toFixed(1) + 'vw;background:' + colors[i % colors.length] +
+      ';animation-delay:' + (Math.random() * 0.4).toFixed(2) + 's;animation-duration:' + (1.8 + Math.random() * 1.2).toFixed(2) + 's"></span>';
+  }
+  wrap.innerHTML = html;
+  document.body.appendChild(wrap);
+  setTimeout(() => wrap.remove(), 3500);
+}
+function celebrateStreak(m, n) {
+  confettiBurst();
+  openSheet(
+    '<div style="text-align:center;padding:8px 0 4px">' +
+      '<div style="color:var(--amber);width:64px;margin:0 auto 10px">' + iconFill('flame', 64) + '</div>' +
+      '<div style="font-size:34px;font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums">' + n + ' Tage!</div>' +
+      '<p style="font-size:15px;color:var(--text-2);margin-top:6px"><b style="color:var(--text)">' + m.label + '</b> – du bist auf einem Lauf' + (DATA.goals.name ? ', ' + esc(DATA.goals.name) : '') + '. Weiter so!</p>' +
+    '</div>' +
+    '<div class="btn-row" style="margin-top:16px"><button class="btn primary" id="cel-ok" style="min-height:50px">Weiter</button></div>'
+  );
+  $('#cel-ok').addEventListener('click', closeSheet);
+}
+function mournStreak(m, n) {
+  openSheet(
+    '<div style="text-align:center;padding:8px 0 4px">' +
+      '<div style="font-size:42px">💔</div>' +
+      '<div style="font-size:20px;font-weight:800;margin-top:8px">Serie gerissen</div>' +
+      '<p style="font-size:15px;color:var(--text-2);margin-top:6px">Deine <b style="color:var(--text)">' + n + '-Tage-Serie</b> bei ' + m.label + ' ist vorbei. Das ist okay – jede Serie beginnt mit Tag 1. Morgen geht\'s weiter.</p>' +
+    '</div>' +
+    '<div class="btn-row" style="margin-top:16px"><button class="btn primary" id="mourn-ok" style="min-height:50px">Neu starten</button></div>'
+  );
+  $('#mourn-ok').addEventListener('click', closeSheet);
+}
+/* Vergleicht die Serie vor/nach einer Aktion — nur für den echten Heute-Tag */
+function streakFeedback(id, before) {
+  if (viewDate !== todayKey() || !MODULES[id]) return;
+  const after = modStreak(id);
+  if (after > before && STREAK_MILESTONES.includes(after)) {
+    if (!DATA.meta.celebrated) DATA.meta.celebrated = {};
+    const tag = after + '@' + todayKey();
+    if (DATA.meta.celebrated[id] === tag) return;
+    DATA.meta.celebrated[id] = tag;
+    saveData();
+    celebrateStreak(MODULES[id], after);
+  } else if (before >= 3 && after === 0) {
+    mournStreak(MODULES[id], before);
+  }
+}
+/* Welche Aktion betrifft welches Modul? */
+function actModule(act, el) {
+  if (['inc', 'dec', 'xcheck', 'xinc', 'xdec', 'xdur'].includes(act)) return el.dataset.mod;
+  if (act === 'wasser') return 'wasser';
+  if (act === 'meal' || act === 'del-meal') return 'essen';
+  if (act === 'del-training') return 'training';
+  if (act === 'schlaf' || act === 'quali') return 'schlaf';
+  return null;
+}
+
+/* ============================================================
    Zentrale Klick-Behandlung
    ============================================================ */
 document.addEventListener('click', (e) => {
@@ -1752,6 +1926,9 @@ document.addEventListener('click', (e) => {
   if (!el) return;
   const act = el.dataset.act;
   const day = () => getDay(viewDate, true);
+  /* Streak-Stand vor der Aktion merken (für Feier/Trauer danach) */
+  const fbMod = actModule(act, el);
+  const fbBefore = fbMod && MODULES[fbMod] ? modStreak(fbMod) : 0;
 
   if (act === 'inc') { const d = day(); d[el.dataset.mod]++; touchDay(viewDate); renderAll(); }
   if (act === 'dec') { const d = day(); d[el.dataset.mod] = Math.max(0, d[el.dataset.mod] - 1); touchDay(viewDate); renderAll(); }
@@ -1857,6 +2034,7 @@ document.addEventListener('click', (e) => {
     });
   }
   if (el.dataset.period) { statPeriod = Number(el.dataset.period); renderStatistik(); }
+  if (fbMod) streakFeedback(fbMod, fbBefore);
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'import-file' && e.target.files && e.target.files[0]) {
