@@ -546,7 +546,10 @@ const ICONS = {
   phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2" /><path d="M12 18h.01" />',
   focus: '<circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" />',
   lotus: '<path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1" /><circle cx="12" cy="8" r="2" /><path d="M12 10v12" /><path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z" /><path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z" />',
-  bookOpen: '<path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />'
+  bookOpen: '<path d="M12 7v14" /><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />',
+  snowflake: '<path d="m10 20-1.25-2.5L6 18" /><path d="M10 4 8.75 6.5 6 6" /><path d="m14 20 1.25-2.5L18 18" /><path d="m14 4 1.25 2.5L18 6" /><path d="m17 21-3-6h-4" /><path d="m17 3-3 6 1.5 3" /><path d="M2 12h6.5L10 9" /><path d="m20 10-1.5 2 1.5 2" /><path d="M22 12h-6.5L14 15" /><path d="m4 10 1.5 2L4 14" /><path d="m7 21 3-6-1.5-3" /><path d="m7 3 3 6h4" />',
+  flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2" /><path d="M6.453 15h11.094" /><path d="M8.5 2h7" />',
+  salad: '<path d="M7 21h10" /><path d="M12 21a9 9 0 0 0 9-9H3a9 9 0 0 0 9 9Z" /><path d="M11.38 12a2.4 2.4 0 0 1-.4-4.77 2.4 2.4 0 0 1 3.2-2.77 2.4 2.4 0 0 1 3.47-.63 2.4 2.4 0 0 1 3.37 3.37 2.4 2.4 0 0 1-1.1 3.7 2.51 2.51 0 0 1 .03 1.1" /><path d="m13 12 4-4" /><path d="M10.9 7.25A3.99 3.99 0 0 0 4 10c0 .73.2 1.41.54 2" />'
 };
 function icon(name, size, extra) {
   return '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ' + (extra || '') + '>' + ICONS[name] + '</svg>';
@@ -584,6 +587,9 @@ const MODULES = {
     goalRows: [{ key: 'schlafZiel', label: 'Schlaf-Ziel', sub: 'Stunden pro Nacht', step: 0.5, min: 4, max: 12, fmt: (v) => v.toLocaleString('de-DE') + ' Std.' }] },
 
   nodrugs: { label: 'Keine Drogen', type: 'abstain', icon: 'shield', color: '#34D399', desc: 'Tages-Check: clean geblieben?', checkLabel: 'Heute clean' },
+  nokoks: { label: 'Kokain', type: 'abstain', icon: 'snowflake', color: '#7DD3FC', desc: 'Tages-Check: clean geblieben?', checkLabel: 'Heute clean' },
+  noket: { label: 'Ketamin', type: 'abstain', icon: 'flask', color: '#F0ABFC', desc: 'Tages-Check: clean geblieben?', checkLabel: 'Heute clean' },
+  veggie: { label: 'Vegetarisch essen', type: 'abstain', icon: 'salad', color: '#A3E635', desc: 'Tages-Check: fleischfrei gegessen?', checkLabel: 'Heute vegetarisch' },
   noalk: { label: 'Kein Alkohol', type: 'abstain', icon: 'glass', color: '#6EE7B7', desc: 'Tages-Check: nüchtern geblieben?', checkLabel: 'Heute nüchtern' },
   nozucker: { label: 'Kein Zucker', type: 'abstain', icon: 'candy', color: '#F9A8D4', desc: 'Tages-Check: zuckerfrei?', checkLabel: 'Heute zuckerfrei' },
   nofastfood: { label: 'Kein Fastfood', type: 'abstain', icon: 'burger', color: '#FCA5A5', desc: 'Tages-Check: selbst gekocht?', checkLabel: 'Heute geschafft' },
@@ -633,6 +639,9 @@ const QUOTES = [
    ============================================================ */
 let activeTab = 'heute';
 let statPeriod = 7;
+/* Datum, das der Heute-Tab anzeigt/bearbeitet — für das Nachtragen
+   vergangener Tage umstellbar; alle Eintrag-Aktionen schreiben auf viewDate. */
+let viewDate = todayKey();
 
 function renderAll() {
   $('#header-date').textContent = fmtLong(new Date());
@@ -772,7 +781,7 @@ function genericCard(id, day) {
   if (m.type === 'abstain') {
     head2 = v === 1 ? '<span class="status-pill ok">' + iconFill('check', 12) + ' geschafft</span>'
       : v === 0 ? '<span class="status-pill over">nicht geschafft</span>'
-      : '<span class="status-pill warn">heute noch offen</span>';
+      : '<span class="status-pill warn">noch offen</span>';
     body = '<div class="btn-row">' +
       '<button class="btn' + (v === 1 ? ' primary' : '') + '" data-act="xcheck" data-mod="' + id + '" data-v="1">' + icon('check', 18) + ' ' + (m.checkLabel || 'Geschafft') + '</button>' +
       '<button class="btn' + (v === 0 ? ' ghost-danger' : '') + '" data-act="xcheck" data-mod="' + id + '" data-v="0" style="' + (v === 0 ? 'background:var(--danger-tint, rgba(248,113,113,0.14));' : '') + '">' + icon('x', 16) + ' Nicht geschafft</button>' +
@@ -805,13 +814,50 @@ function genericCard(id, day) {
     bigVal + '</div>' + body + '</div>';
 }
 
+function yesterdayKey() { const d = new Date(); d.setDate(d.getDate() - 1); return dateKey(d); }
+
+/* Hinweis beim ersten Öffnen, wenn gestern nichts getrackt wurde */
+function catchupBannerHtml() {
+  const yk = yesterdayKey();
+  if (dayHasEntries(DATA.days[yk])) return '';
+  if (DATA.meta.catchupDismissed === yk) return '';
+  /* Nur zeigen, wenn die App vor gestern schon genutzt wurde — sonst nervt es Neulinge */
+  if (!Object.keys(DATA.days).some((k) => k < yk && dayHasEntries(DATA.days[k]))) return '';
+  return '<div class="card" style="border-color:rgba(255,183,66,0.4)">' +
+    '<div class="card-head" style="margin-bottom:10px">' +
+      '<div class="icon-bubble" style="background:rgba(255,183,66,0.14);color:var(--amber)">' + icon('flame', 20) + '</div>' +
+      '<div class="titles"><div class="t1">Gestern nichts getrackt</div><div class="t2">Kein Problem – trag es einfach nach.</div></div>' +
+    '</div>' +
+    '<div class="btn-row">' +
+      '<button class="btn" data-act="dismiss-catchup" style="flex:0 0 96px">Später</button>' +
+      '<button class="btn primary" data-act="edit-day" data-key="' + yk + '">Gestern nachtragen</button>' +
+    '</div></div>';
+}
+
+/* Kopf im Nachtragen-Modus (viewDate ≠ heute) statt der Hero-Karte */
+function editHeaderHtml() {
+  const d = keyToDate(viewDate);
+  const label = viewDate === yesterdayKey() ? 'Gestern' : fmtShort(d);
+  return '<div class="card" style="border-color:rgba(255,183,66,0.4)">' +
+    '<div class="card-head" style="margin-bottom:12px">' +
+      '<div class="icon-bubble" style="background:rgba(255,183,66,0.14);color:var(--amber)">' + icon('book', 20) + '</div>' +
+      '<div class="titles"><div class="t1">Nachtragen: ' + label + '</div><div class="t2">' + fmtLong(d) + '</div></div>' +
+    '</div>' +
+    '<div class="btn-row">' +
+      '<button class="btn" data-act="nav-day" data-d="-1" aria-label="Einen Tag zurück" style="flex:0 0 52px">' + icon('chevDown', 18, 'style="transform:rotate(90deg)"') + '</button>' +
+      '<button class="btn primary" data-act="today-back">Zurück zu heute</button>' +
+      '<button class="btn" data-act="nav-day" data-d="1" aria-label="Einen Tag vor" style="flex:0 0 52px">' + icon('chevDown', 18, 'style="transform:rotate(-90deg)"') + '</button>' +
+    '</div></div>';
+}
+
 function renderHeute() {
-  const key = todayKey();
-  const day = getDay(key, false);
+  const isToday = viewDate === todayKey();
+  const day = getDay(viewDate, false);
   const g = DATA.goals;
   const cards = activeModules().map((id) =>
     SPECIAL_CARDS[id] ? SPECIAL_CARDS[id](day, g) : genericCard(id, day)).join('');
-  $('#view-heute').innerHTML = heroCard(day, g) +
+  $('#view-heute').innerHTML =
+    (isToday ? catchupBannerHtml() + heroCard(day, g) : editHeaderHtml()) +
     (cards || '<div class="card" style="text-align:center;padding:32px 20px"><p style="font-size:15px;font-weight:700">Keine Module aktiv</p><p class="empty-note">Wähle unter Mehr → Module verwalten deine Ziele aus.</p></div>');
 }
 
@@ -1053,7 +1099,10 @@ function renderVerlauf() {
       '</button>' +
       '<div class="day-detail">' +
         rows.map((id) => '<div class="row"><span>' + MODULES[id].label + '</span><b>' + detailVal(id, d) + '</b></div>').join('') +
-        '<div class="btn-row" style="margin-top:10px"><button class="btn ghost-danger" data-act="del-day" data-key="' + k + '" style="min-height:40px;font-size:14px">' + icon('trash', 16) + ' Tag löschen</button></div>' +
+        '<div class="btn-row" style="margin-top:10px">' +
+          '<button class="btn" data-act="edit-day" data-key="' + k + '" style="min-height:40px;font-size:14px">' + icon('book', 16) + ' Bearbeiten</button>' +
+          '<button class="btn ghost-danger" data-act="del-day" data-key="' + k + '" style="min-height:40px;font-size:14px">' + icon('trash', 16) + ' Tag löschen</button>' +
+        '</div>' +
       '</div></div>';
   }).join('');
 }
@@ -1630,9 +1679,9 @@ function openTrainingSheet() {
   $('#train-inc').addEventListener('click', () => bump(5));
   $('#train-cancel').addEventListener('click', closeSheet);
   $('#train-save').addEventListener('click', () => {
-    const day = getDay(todayKey(), true);
+    const day = getDay(viewDate, true);
     day.training.push({ art: sheetState.art, min: sheetState.min });
-    touchDay(todayKey()); closeSheet(); renderAll();
+    touchDay(viewDate); closeSheet(); renderAll();
     toast(sheetState.art + ' · ' + sheetState.min + ' Min. gespeichert – stark!');
   });
 }
@@ -1702,51 +1751,71 @@ document.addEventListener('click', (e) => {
 
   if (!el) return;
   const act = el.dataset.act;
-  const day = () => getDay(todayKey(), true);
+  const day = () => getDay(viewDate, true);
 
-  if (act === 'inc') { const d = day(); d[el.dataset.mod]++; touchDay(todayKey()); renderAll(); }
-  if (act === 'dec') { const d = day(); d[el.dataset.mod] = Math.max(0, d[el.dataset.mod] - 1); touchDay(todayKey()); renderAll(); }
+  if (act === 'inc') { const d = day(); d[el.dataset.mod]++; touchDay(viewDate); renderAll(); }
+  if (act === 'dec') { const d = day(); d[el.dataset.mod] = Math.max(0, d[el.dataset.mod] - 1); touchDay(viewDate); renderAll(); }
   if (act === 'wasser') {
-    const d = day(); d.wasser = Math.max(0, d.wasser + Number(el.dataset.ml)); touchDay(todayKey()); renderAll();
+    const d = day(); d.wasser = Math.max(0, d.wasser + Number(el.dataset.ml)); touchDay(viewDate); renderAll();
     if (Number(el.dataset.ml) > 0 && d.wasser >= DATA.goals.wasserZiel) toast('Wasser-Ziel erreicht!');
   }
   if (act === 'meal') {
     const d = day();
     const now = new Date();
     d.mahlzeiten.push({ typ: el.dataset.typ, zeit: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') });
-    touchDay(todayKey()); renderAll();
+    touchDay(viewDate); renderAll();
   }
-  if (act === 'del-meal') { const d = day(); d.mahlzeiten.splice(Number(el.dataset.i), 1); touchDay(todayKey()); renderAll(); }
-  if (act === 'del-training') { const d = day(); d.training.splice(Number(el.dataset.i), 1); touchDay(todayKey()); renderAll(); }
+  if (act === 'del-meal') { const d = day(); d.mahlzeiten.splice(Number(el.dataset.i), 1); touchDay(viewDate); renderAll(); }
+  if (act === 'del-training') { const d = day(); d.training.splice(Number(el.dataset.i), 1); touchDay(viewDate); renderAll(); }
   if (act === 'sheet-training') openTrainingSheet();
   if (act === 'schlaf') {
     const d = day();
     if (!d.schlaf) d.schlaf = { std: 0, quali: 0 };
     d.schlaf.std = Math.max(0, Math.min(16, Math.round((d.schlaf.std + Number(el.dataset.d)) * 2) / 2));
-    touchDay(todayKey()); renderAll();
+    touchDay(viewDate); renderAll();
   }
   if (act === 'quali') {
     const d = day();
     if (!d.schlaf) d.schlaf = { std: 0, quali: 0 };
     d.schlaf.quali = Number(el.dataset.n);
-    touchDay(todayKey()); renderAll();
+    touchDay(viewDate); renderAll();
   }
   /* Generische Module (day.x) */
   if (act === 'xcheck') {
     const d = day(); const id = el.dataset.mod; const v = Number(el.dataset.v);
     if (getX(d, id) === v) clearX(d, id); /* erneutes Tippen = zurücknehmen */
     else setX(d, id, v);
-    touchDay(todayKey()); renderAll();
+    touchDay(viewDate); renderAll();
   }
   if (act === 'xinc' || act === 'xdec') {
     const d = day(); const id = el.dataset.mod; const m = MODULES[id];
     const nv = Math.max(0, Math.min(m.vmax || 999, (getX(d, id) || 0) + (act === 'xinc' ? m.cstep : -m.cstep)));
-    setX(d, id, nv); touchDay(todayKey()); renderAll();
+    setX(d, id, nv); touchDay(viewDate); renderAll();
   }
   if (act === 'xdur') {
     const d = day(); const id = el.dataset.mod; const m = MODULES[id];
     const nv = Math.max(0, Math.min(m.vmax || 1440, (getX(d, id) || 0) + Number(el.dataset.min)));
-    setX(d, id, nv); touchDay(todayKey()); renderAll();
+    setX(d, id, nv); touchDay(viewDate); renderAll();
+  }
+  /* Nachtragen vergangener Tage */
+  if (act === 'edit-day') {
+    viewDate = el.dataset.key;
+    $('nav.tabbar button[data-tab="heute"]').click();
+  }
+  if (act === 'today-back') {
+    viewDate = todayKey();
+    renderHeute(); window.scrollTo({ top: 0 });
+  }
+  if (act === 'nav-day') {
+    const d = keyToDate(viewDate); d.setDate(d.getDate() + Number(el.dataset.d));
+    const nk = dateKey(d);
+    if (nk > todayKey()) return; /* Zukunft gibt's nicht */
+    viewDate = nk;
+    renderHeute(); window.scrollTo({ top: 0 });
+  }
+  if (act === 'dismiss-catchup') {
+    DATA.meta.catchupDismissed = yesterdayKey();
+    saveData(); renderHeute();
   }
   if (act === 'toggle-day') {
     const item = el.closest('.day-item');
